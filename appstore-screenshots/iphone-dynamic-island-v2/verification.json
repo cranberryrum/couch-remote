@@ -1,0 +1,102 @@
+[
+  {
+    "file": "clean/1206x2622/01-remote.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "clean/1206x2622/02-controls.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "clean/1206x2622/03-keyboard.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "clean/1206x2622/04-display.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "clean/1206x2622/05-my-macs.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "iphone-mockup/1206x2622/01-remote.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "iphone-mockup/1206x2622/02-controls.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "iphone-mockup/1206x2622/03-keyboard.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "iphone-mockup/1206x2622/04-display.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  },
+  {
+    "file": "iphone-mockup/1206x2622/05-my-macs.png",
+    "size": [
+      1206,
+      2622
+    ],
+    "mode": "RGB",
+    "alpha": false,
+    "profile": "sRGB"
+  }
+]

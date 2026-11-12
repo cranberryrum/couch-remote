@@ -1,0 +1,66 @@
+[
+  {
+    "file": "01-direct-3840x1646.png",
+    "size": [
+      3840,
+      1646
+    ],
+    "RGB": true,
+    "alpha": false,
+    "sRGB": true,
+    "essential_art_within_apple_safe_area": [
+      1097,
+      493,
+      2743,
+      1154
+    ]
+  },
+  {
+    "file": "02-remote-3840x1646.png",
+    "size": [
+      3840,
+      1646
+    ],
+    "RGB": true,
+    "alpha": false,
+    "sRGB": true,
+    "essential_art_within_apple_safe_area": [
+      1097,
+      493,
+      2743,
+      1154
+    ]
+  },
+  {
+    "file": "03-point-type-play-3840x1646.png",
+    "size": [
+      3840,
+      1646
+    ],
+    "RGB": true,
+    "alpha": false,
+    "sRGB": true,
+    "essential_art_within_apple_safe_area": [
+      1097,
+      493,
+      2743,
+      1154
+    ]
+  },
+  {
+    "file": "04-trackpad-3840x1646.png",
+    "size": [
+      3840,
+      1646
+    ],
+    "RGB": true,
+    "alpha": false,
+    "sRGB": true,
+    "essential_art_within_apple_safe_area": [
+      1097,
+      493,
+      2743,
+      1154
+    ]
+  }
+]
