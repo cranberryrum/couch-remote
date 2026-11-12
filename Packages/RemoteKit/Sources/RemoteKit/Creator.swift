@@ -8,4 +8,9 @@ public enum Creator {
     public static let twitter = URL(string: "https://x.com/adityakvlte")!
     public static let twitterLabel = "@adityakvlte"
     public static let sourceCode = URL(string: "https://github.com/cranberryrum/couch-remote")!
+    /// The iPhone app's App Store page (listed as "Couch Cursor"). No storefront in the path, so
+    /// each visitor lands in their own country's store.
+    public static let iPhoneAppStore = URL(string: "https://apps.apple.com/app/id6828748924")!
+    /// Opens the App Store straight on the "Write a Review" sheet.
+    public static let iPhoneAppReview = URL(string: "https://apps.apple.com/app/id6828748924?action=write-review")!
 }

@@ -39,11 +39,21 @@ struct AboutSheet: View {
                 }
                 .reveal(shown, order: 2, reduceMotion: reduceMotion)
 
+                // A free app with no ads lives on ratings, so make leaving one a single tap.
+                Card {
+                    linkRow("star", "Rate on the App Store", "", Creator.iPhoneAppReview)
+                    RowDivider()
+                    ShareLink(item: Creator.iPhoneAppStore) {
+                        row("square.and.arrow.up", "Share the app", "")
+                    }
+                }
+                .reveal(shown, order: 3, reduceMotion: reduceMotion)
+
                 Text(version)
                     .font(.footnote)
                     .foregroundStyle(theme.secondary)
                     .padding(.horizontal, 4)
-                    .reveal(shown, order: 3, reduceMotion: reduceMotion)
+                    .reveal(shown, order: 4, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 28)
@@ -78,23 +88,27 @@ struct AboutSheet: View {
 
     private func linkRow(_ symbol: String, _ title: String, _ detail: String, _ url: URL) -> some View {
         Link(destination: url) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .frame(width: 24)
-                Text(title)
-                Spacer(minLength: 8)
-                Text(detail)
-                    .foregroundStyle(theme.secondary)
-                Image(systemName: "arrow.up.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(theme.secondary)
-            }
-            .font(.body)
-            .foregroundStyle(theme.foreground)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
+            row(symbol, title, detail)
         }
+    }
+
+    private func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .frame(width: 24)
+            Text(title)
+            Spacer(minLength: 8)
+            Text(detail)
+                .foregroundStyle(theme.secondary)
+            Image(systemName: "arrow.up.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.secondary)
+        }
+        .font(.body)
+        .foregroundStyle(theme.foreground)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
     }
 }
 

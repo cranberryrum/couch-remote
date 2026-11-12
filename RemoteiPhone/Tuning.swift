@@ -63,4 +63,11 @@ enum Tuning {
     // MARK: Sleep timer
 
     static let sleepTimerMinutes = [15, 30, 45, 60, 90]
+
+    // MARK: Rating prompt
+
+    /// A session on the remote screen counts toward the rating prompt only if it lasted this long.
+    static let reviewSessionMinimum: TimeInterval = 3 * 60
+    /// Ask for a rating (once per version) after this many such sessions.
+    static let reviewAfterGoodSessions = 3
 }

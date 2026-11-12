@@ -1,4 +1,5 @@
 import AppKit
+import RemoteKit
 import SwiftUI
 
 /// First-run setup, in a window the user can read, instead of a system dialog at launch.
@@ -121,6 +122,8 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            Link("Get the iPhone app (Couch Cursor) on the App Store", destination: Creator.iPhoneAppStore)
+                .font(.callout)
 
             Spacer(minLength: 4)
 

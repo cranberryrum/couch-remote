@@ -85,6 +85,8 @@ private struct MenuView: View {
 
         Divider()
 
+        Link("Get the iPhone App…", destination: Creator.iPhoneAppStore)
+
         Menu("Made by \(Creator.name)") {
             Link(Creator.websiteLabel, destination: Creator.website)
             Link("\(Creator.twitterLabel) on X", destination: Creator.twitter)

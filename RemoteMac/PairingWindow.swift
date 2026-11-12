@@ -1,4 +1,5 @@
 import AppKit
+import RemoteKit
 import SwiftUI
 
 /// An AppKit-owned window: SwiftUI `Window` scenes auto-open at launch, which a
@@ -58,6 +59,9 @@ struct PairingView: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
+
+                Link("No iPhone app yet? Get Couch Cursor on the App Store", destination: Creator.iPhoneAppStore)
+                    .font(.callout)
 
                 Button("Cancel") {
                     model.cancelPairing()
