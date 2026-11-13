@@ -7,6 +7,9 @@ import SwiftUI
 private struct ReviewPrompt: ViewModifier {
     /// True while the remote screen is up.
     let inSession: Bool
+    /// True when the session just ended with a problem (a dropped link, a refused connection).
+    /// Never ask for a rating right after something went wrong.
+    let endedWithProblem: Bool
 
     @Environment(\.requestReview) private var requestReview
     @AppStorage("review.goodSessions") private var goodSessions = 0
@@ -25,7 +28,8 @@ private struct ReviewPrompt: ViewModifier {
             }
             guard let start = sessionStart else { return }
             sessionStart = nil
-            guard Date().timeIntervalSince(start) >= Tuning.reviewSessionMinimum else { return }
+            guard !endedWithProblem,
+                  Date().timeIntervalSince(start) >= Tuning.reviewSessionMinimum else { return }
             goodSessions += 1
             guard goodSessions >= Tuning.reviewAfterGoodSessions,
                   lastPromptedVersion != Self.version else { return }
@@ -40,7 +44,7 @@ private struct ReviewPrompt: ViewModifier {
 }
 
 extension View {
-    func reviewPrompt(inSession: Bool) -> some View {
-        modifier(ReviewPrompt(inSession: inSession))
+    func reviewPrompt(inSession: Bool, endedWithProblem: Bool) -> some View {
+        modifier(ReviewPrompt(inSession: inSession, endedWithProblem: endedWithProblem))
     }
 }
