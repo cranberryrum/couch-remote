@@ -9,6 +9,7 @@ final class AppModel {
     let sleepTimer: SleepTimer
     let server: RemoteServer
     let launchAtLogin = LaunchAtLogin()
+    let updates = UpdateChecker()
     private(set) var accessibilityGranted = AccessibilityPermission.isTrusted
 
     @ObservationIgnored private var started = false
@@ -19,12 +20,15 @@ final class AppModel {
         self.pairing = pairing
         self.sleepTimer = sleepTimer
         server = RemoteServer(pairing: pairing, sleepTimer: sleepTimer)
+        server.updateAvailable = { [updates] in updates.available?.description }
+        updates.onChange = { [server] in server.pushStatus() }
     }
 
     func start() {
         guard !started else { return }
         started = true
         server.start()
+        updates.start()
 
         // First run: a welcome window, not a system dialog thrown at the user the moment the app opens.
         Task {

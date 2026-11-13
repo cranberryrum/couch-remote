@@ -8,6 +8,10 @@ public enum Creator {
     public static let twitter = URL(string: "https://x.com/adityakvlte")!
     public static let twitterLabel = "@adityakvlte"
     public static let sourceCode = URL(string: "https://github.com/cranberryrum/couch-remote")!
+    /// Always the newest notarized Mac DMG (each release carries an unversioned copy).
+    public static let macAppDownload = URL(string: "https://github.com/cranberryrum/couch-remote/releases/latest/download/CouchRemote.dmg")!
+    /// GitHub's description of the newest release; the Mac app reads its tag to see if it is behind.
+    public static let latestReleaseAPI = URL(string: "https://api.github.com/repos/cranberryrum/couch-remote/releases/latest")!
     /// The iPhone app's App Store page (listed as "Couch Cursor"). No storefront in the path, so
     /// each visitor lands in their own country's store.
     public static let iPhoneAppStore = URL(string: "https://apps.apple.com/app/id6828748924")!

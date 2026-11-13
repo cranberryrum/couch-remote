@@ -29,6 +29,10 @@ private struct MenuView: View {
     var body: some View {
         Text("CouchRemote")
 
+        if let version = model.updates.available {
+            Link("Update to \(version.description)…", destination: Creator.macAppDownload)
+        }
+
         Divider()
 
         if !model.accessibilityGranted {
@@ -81,6 +85,10 @@ private struct MenuView: View {
         Toggle("Launch at login", isOn: Binding(
             get: { model.launchAtLogin.isEnabled },
             set: { model.launchAtLogin.set($0) }
+        ))
+        Toggle("Check for updates", isOn: Binding(
+            get: { model.updates.isEnabled },
+            set: { model.updates.setEnabled($0) }
         ))
 
         Divider()

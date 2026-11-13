@@ -15,8 +15,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     # The Mac app's version (release-mac.sh reads this first match). The iPhone app overrides it below to
     # stay on the version already set up in App Store Connect.
-    MARKETING_VERSION: "0.3.2"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "0.3.3"
+    CURRENT_PROJECT_VERSION: "12"
 
 packages:
   RemoteKit:

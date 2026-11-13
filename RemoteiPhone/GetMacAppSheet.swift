@@ -1,9 +1,10 @@
+import RemoteKit
 import SwiftUI
 
 enum MacApp {
     /// Downloads the newest notarized DMG the moment it's opened on a Mac. The release carries an
     /// unversioned `CouchRemote.dmg` next to the versioned one so this link never changes.
-    static let downloadURL = URL(string: "https://github.com/cranberryrum/couch-remote/releases/latest/download/CouchRemote.dmg")!
+    static let downloadURL = Creator.macAppDownload
 }
 
 /// How a first-time user gets the Mac companion app: share the link to the Mac (AirDrop, Messages, …),

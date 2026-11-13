@@ -18,7 +18,7 @@ public enum Frame {
 
 /// Reassembles messages from an arbitrary chunking of the TCP byte stream.
 ///
-/// After `next()` throws, the stream is desynchronized: drop the connection.
+/// After `next()` throws, the stream is desynchronized (or hostile): drop the connection.
 public struct FrameDecoder: Sendable {
     private var buffer: [UInt8] = []
     private var readIndex = 0
@@ -30,24 +30,33 @@ public struct FrameDecoder: Sendable {
     }
 
     /// Returns the next complete message, or `nil` if more bytes are needed.
+    ///
+    /// A well-framed message this build can't decode (from a newer peer) is skipped, not fatal:
+    /// the length prefix says exactly where the next one starts.
     public mutating func next() throws(WireError) -> Message? {
-        let available = buffer.count - readIndex
-        guard available >= 4 else { return needMoreBytes() }
+        while true {
+            let available = buffer.count - readIndex
+            guard available >= 4 else { return needMoreBytes() }
 
-        var length = 0
-        for i in 0..<4 { length = (length << 8) | Int(buffer[readIndex + i]) }
-        guard length > 0 else { throw .emptyFrame }
-        guard length <= Frame.maxPayloadLength else { throw .frameTooLarge(length) }
-        guard available >= 4 + length else { return needMoreBytes() }
+            var length = 0
+            for i in 0..<4 { length = (length << 8) | Int(buffer[readIndex + i]) }
+            guard length > 0 else { throw .emptyFrame }
+            guard length <= Frame.maxPayloadLength else { throw .frameTooLarge(length) }
+            guard available >= 4 + length else { return needMoreBytes() }
 
-        let start = readIndex + 4
-        let payload = Array(buffer[start..<(start + length)])
-        readIndex = start + length
-        if readIndex == buffer.count {
-            buffer.removeAll(keepingCapacity: true)
-            readIndex = 0
+            let start = readIndex + 4
+            let payload = Array(buffer[start..<(start + length)])
+            readIndex = start + length
+            if readIndex == buffer.count {
+                buffer.removeAll(keepingCapacity: true)
+                readIndex = 0
+            }
+            do {
+                return try Message(payload: payload)
+            } catch where error.isSkippable {
+                continue
+            }
         }
-        return try Message(payload: payload)
     }
 
     private mutating func needMoreBytes() -> Message? {

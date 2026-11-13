@@ -15,12 +15,16 @@ import Foundation
 ///     welcome    0x09  u8 version, uuid macID, utf8 name (rest)
 ///     macStatus  0x0A  u8 count, count × (u8 key, u8 length, value)   unknown keys are skipped
 ///                        key 1: u32 sleep-timer seconds remaining
+///                        key 2: utf8 version of an available Mac app update
 ///     text       0x0B  utf8 (rest)
 ///     sleepTimer 0x0C  u16 minutes (0 = cancel)
 ///     disconnect 0x0D  u8 reason
 ///
 /// `hello` and `welcome` start with the protocol version so a mismatch can be reported
 /// even when the rest of the layout has changed.
+///
+/// Growing the protocol: add a new tag, append enum values, or add a `macStatus` key. A peer
+/// that doesn't know them skips that one message (`WireError.isSkippable`) and carries on.
 public enum WireError: Error, Equatable, Sendable {
     case frameTooLarge(Int)
     case emptyFrame
@@ -28,6 +32,15 @@ public enum WireError: Error, Equatable, Sendable {
     case truncated
     case invalidValue
     case trailingBytes
+
+    /// The frame itself was sound, we just don't understand what's in it: a newer peer using a
+    /// message, a value or a field this build doesn't have. Skip the message, keep the link.
+    public var isSkippable: Bool {
+        switch self {
+        case .unknownTag, .invalidValue, .trailingBytes: true
+        case .frameTooLarge, .emptyFrame, .truncated: false
+        }
+    }
 }
 
 private enum Tag: UInt8 {
@@ -49,6 +62,7 @@ private enum Tag: UInt8 {
 
 private enum StatusKey: UInt8 {
     case sleepTimerRemaining = 1
+    case updateAvailable = 2
 }
 
 extension Message {
@@ -110,6 +124,13 @@ extension Message {
                 entries.u32(UInt32(clamping: max(0, remaining)))
                 count += 1
             }
+            if let version = status.updateAvailable {
+                let bytes = Array(Message.truncated(version, maxBytes: 32).utf8)
+                entries.u8(StatusKey.updateAvailable.rawValue)
+                entries.u8(UInt8(bytes.count))
+                entries.append(bytes)
+                count += 1
+            }
             w.u8(count)
             w.append(entries.bytes)
         case .disconnect(let reason):
@@ -132,8 +153,8 @@ extension Message {
         switch tag {
         case .hello:
             let version = try r.u8()
-            if version != Message.protocolVersion {
-                // Layout may differ: report the version and ignore the rest.
+            if !Message.canTalk(toPeerVersion: version) {
+                // Too old for us; its layout may differ. Report the version and ignore the rest.
                 _ = r.rest()
                 self = .hello(protocolVersion: version, deviceID: .zero, pairingID: .zero, name: "", proof: [])
             } else {
@@ -145,7 +166,7 @@ extension Message {
             }
         case .welcome:
             let version = try r.u8()
-            if version != Message.protocolVersion {
+            if !Message.canTalk(toPeerVersion: version) {
                 _ = r.rest()
                 self = .welcome(protocolVersion: version, macID: .zero, name: "")
             } else {
@@ -182,13 +203,17 @@ extension Message {
                 case .sleepTimerRemaining:
                     guard length == 4 else { throw .invalidValue }
                     status.sleepTimerRemaining = Int(value.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) })
+                case .updateAvailable:
+                    let version = String(decoding: value, as: UTF8.self)
+                    status.updateAvailable = version.isEmpty ? nil : version
                 case nil:
                     break // a newer Mac may send fields we don't know yet
                 }
             }
             self = .macStatus(status)
         case .disconnect:
-            self = try .disconnect(r.value(DisconnectReason.self))
+            // A reason we don't know still means "the Mac hung up on purpose".
+            self = .disconnect(DisconnectReason(rawValue: try r.u8()) ?? .unknown)
         case .ping:
             self = try .ping(timestamp: r.u64())
         case .pong:

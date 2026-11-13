@@ -20,9 +20,14 @@ final class RemoteClient {
     private(set) var phase: Phase = .idle
     private(set) var pairedMacs: [PairedMac]
     private(set) var onlineMacIDs: Set<UUID> = []
+    /// Online Macs running an app from before it could announce its own updates (0.3.2 or older).
+    private(set) var legacyMacIDs: Set<UUID> = []
     private(set) var rttMs: Double?
     private(set) var macStatus: MacStatus?
     private(set) var localNetworkDenied = false
+    /// A newer Mac app the Mac told us about (it checks; the phone never does). Kept after the
+    /// link ends so My Macs can mention it.
+    private(set) var macUpdate: (macName: String, version: String)?
     /// One-line message for the My Macs screen (why we ended up there, what to do).
     var notice: String?
 
@@ -62,6 +67,8 @@ final class RemoteClient {
     @ObservationIgnored private var retryDeadline: Date?
     @ObservationIgnored private var resumeTarget: UUID?
     @ObservationIgnored private var lastPong: UInt64 = 0
+    /// The protocol version in the Mac's last `welcome`, to say which side needs updating.
+    @ObservationIgnored private var macProtocolVersion: UInt8?
     @ObservationIgnored private let log = Logger(subsystem: "com.adityakolte.couchremote.ios", category: "client")
 
     private static let deviceIDAccount = "deviceID"
@@ -205,6 +212,7 @@ final class RemoteClient {
         browser = nil
         endpoints = [:]
         onlineMacIDs = []
+        legacyMacIDs = []
     }
 
     private func browserStateChanged(_ state: NWBrowser.State) {
@@ -227,17 +235,20 @@ final class RemoteClient {
         // A Mac is identified by the macID in its TXT record, never by name. The same Mac can
         // appear once per interface (Wi-Fi, peer-to-peer); keep one, preferring Wi-Fi/Ethernet.
         var best: [UUID: (endpoint: NWEndpoint, rank: Int)] = [:]
+        var legacy: Set<UUID> = []
         for result in results {
             guard case .bonjour(let record) = result.metadata,
                   let idString = record[Service.txtMacID],
                   let id = UUID(uuidString: idString)
             else { continue }
+            if record[Service.txtAppVersion] == nil { legacy.insert(id) }
             let rank = result.interfaces.contains { $0.type == .wifi || $0.type == .wiredEthernet } ? 0 : 1
             if let existing = best[id], existing.rank <= rank { continue }
             best[id] = (result.endpoint, rank)
         }
         endpoints = best.mapValues(\.endpoint)
         onlineMacIDs = Set(best.keys)
+        legacyMacIDs = legacy
     }
 
     // MARK: Connecting
@@ -255,6 +266,7 @@ final class RemoteClient {
         dropConnection()
         notice = nil
         resumeTarget = nil
+        macProtocolVersion = nil
         retryDeadline = window > 0 ? Date().addingTimeInterval(window) : nil
         phase = resuming ? .reconnecting(id) : .connecting(id)
         attempt(id)
@@ -370,8 +382,9 @@ final class RemoteClient {
     private func handle(_ message: Message, macID: UUID) {
         switch message {
         case .welcome(let version, let welcomedID, let name):
-            guard version == Message.protocolVersion else {
-                fail("Update the other app: the Mac and the iPhone app speak different versions.")
+            macProtocolVersion = version
+            guard Message.canTalk(toPeerVersion: version) else {
+                fail("The app on \(mac(macID)?.displayName ?? "your Mac") is too old for this iPhone app. Update it from its menu-bar icon.")
                 return
             }
             guard welcomedID == macID else {
@@ -394,8 +407,17 @@ final class RemoteClient {
         case .macStatus(let status):
             macStatus = status
             macStatusReceivedAt = Date()
+            macUpdate = status.updateAvailable.map { (mac(macID)?.displayName ?? "your Mac", $0) }
         case .disconnect(let reason):
-            fail(Self.notice(for: reason))
+            if reason == .versionMismatch {
+                // Whoever speaks the older version is the one to update.
+                let macIsOlder = (macProtocolVersion ?? Message.protocolVersion) < Message.protocolVersion
+                fail(macIsOlder
+                    ? "The app on \(mac(macID)?.displayName ?? "your Mac") is too old for this iPhone app. Update it from its menu-bar icon."
+                    : "This iPhone app is too old for the app on your Mac. Update it in the App Store.")
+            } else {
+                fail(Self.notice(for: reason))
+            }
         default:
             break
         }
@@ -408,8 +430,9 @@ final class RemoteClient {
         case .forgotten: "This Mac forgot this iPhone. Forget it here and pair again."
         case .serverStopped: "The Mac stopped accepting connections."
         case .macSleeping: "The Mac went to sleep."
-        case .versionMismatch: "Update the other app: the Mac and the iPhone app speak different versions."
+        case .versionMismatch: "The Mac app and this iPhone app are different versions. Update both."
         case .unauthorized: "The Mac didn't accept this iPhone. Forget it here and pair again."
+        case .unknown: "The Mac ended the connection."
         }
     }
 

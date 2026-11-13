@@ -78,6 +78,9 @@ public enum DisconnectReason: UInt8, Sendable, CaseIterable {
     case macSleeping = 4
     case versionMismatch = 5
     case unauthorized = 6
+    /// Never sent. What a reason added by a newer Mac decodes to, so the phone still learns that
+    /// the Mac closed the link on purpose (and doesn't auto-retry).
+    case unknown = 255
 }
 
 /// Mac → phone state. Encoded as tag/length/value entries so stage 3 can add
@@ -86,9 +89,13 @@ public enum DisconnectReason: UInt8, Sendable, CaseIterable {
 public struct MacStatus: Sendable, Equatable {
     /// Seconds until the Mac sleeps, or nil when no sleep timer is running.
     public var sleepTimerRemaining: Int?
+    /// The version of a newer Mac app that is ready to download, or nil when the Mac is up to date
+    /// (or hasn't checked). The phone shows it, because that's the screen people are looking at.
+    public var updateAvailable: String?
 
-    public init(sleepTimerRemaining: Int? = nil) {
+    public init(sleepTimerRemaining: Int? = nil, updateAvailable: String? = nil) {
         self.sleepTimerRemaining = sleepTimerRemaining
+        self.updateAvailable = updateAvailable
     }
 }
 
@@ -121,10 +128,22 @@ public enum Message: Sendable, Equatable {
 }
 
 extension Message {
-    /// Bumped whenever the wire format changes in a way an older peer can't handle. v3 appended
-    /// key/media values (zoom, brightness): an older Mac would treat them as a protocol error and
-    /// drop the link, so a mismatch is reported up front ("Update the other app") instead.
+    /// The version this build speaks. Bump it when you add messages, keys or fields.
+    ///
+    /// Additions are safe on their own: a peer skips any message it can't decode (see
+    /// `FrameDecoder`), so a newer app keeps working with an older one, minus the new feature.
+    /// Apps up to iPhone 0.3.1 / Mac 0.3.2 predate that and demand an exact match, so the first
+    /// bump past 3 still needs those users to update once.
     public static let protocolVersion: UInt8 = 3
+
+    /// The oldest peer this build can talk to. Raise it only for a change an older peer can't
+    /// survive (a new handshake, a re-laid-out message); that is what "Update the other app" is for.
+    /// The layout of `hello` and `welcome` is frozen for every version from here up.
+    public static let minimumPeerVersion: UInt8 = 3
+
+    public static func canTalk(toPeerVersion version: UInt8) -> Bool {
+        version >= minimumPeerVersion
+    }
 
     public static let maxNameLength = 64
     public static let maxTextBytes = 200

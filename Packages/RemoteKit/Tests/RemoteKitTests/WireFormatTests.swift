@@ -92,13 +92,28 @@ private let samples: [Message] = [
 
     // MARK: Version handshake
 
-    @Test func helloWithOtherVersionDecodesLeniently() throws {
-        // A future layout: version byte followed by something we don't understand.
-        let decoded = try Message(payload: [0x00, 99, 1, 2, 3, 4, 5])
-        #expect(decoded == .hello(protocolVersion: 99, deviceID: .zero, pairingID: .zero, name: "", proof: []))
+    @Test func helloFromTooOldAPeerDecodesToJustItsVersion() throws {
+        // An old layout we no longer read: version byte followed by something else.
+        let decoded = try Message(payload: [0x00, 1, 1, 2, 3, 4, 5])
+        #expect(decoded == .hello(protocolVersion: 1, deviceID: .zero, pairingID: .zero, name: "", proof: []))
     }
 
-    @Test func welcomeWithOtherVersionDecodesLeniently() throws {
+    @Test func helloAndWelcomeFromANewerPeerDecodeInFull() throws {
+        // The layout of hello/welcome is frozen from v3 up, so a v9 peer is read normally.
+        let hello = Message.hello(protocolVersion: 9, deviceID: deviceID, pairingID: pairingID, name: "New iPhone", proof: proof)
+        #expect(try Message(payload: hello.encoded()) == hello)
+        let welcome = Message.welcome(protocolVersion: 9, macID: macID, name: "New Mac")
+        #expect(try Message(payload: welcome.encoded()) == welcome)
+    }
+
+    @Test func newerPeersAreAcceptedAndOlderOnesAreNot() {
+        #expect(Message.canTalk(toPeerVersion: Message.protocolVersion))
+        #expect(Message.canTalk(toPeerVersion: 200))
+        #expect(!Message.canTalk(toPeerVersion: Message.minimumPeerVersion - 1))
+        #expect(Message.minimumPeerVersion <= Message.protocolVersion)
+    }
+
+    @Test func welcomeFromTooOldAPeerDecodesToJustItsVersion() throws {
         let decoded = try Message(payload: [0x09, 1])
         #expect(decoded == .welcome(protocolVersion: 1, macID: .zero, name: ""))
     }
@@ -113,6 +128,38 @@ private let samples: [Message] = [
 
     @Test func macStatusWithBadKnownLengthThrows() {
         #expect(throws: WireError.invalidValue) { try Message(payload: [0x0A, 1, 1, 2, 0, 0]) }
+    }
+
+    @Test func macStatusCarriesAnAvailableUpdate() throws {
+        let status = MacStatus(sleepTimerRemaining: 90, updateAvailable: "0.4.0")
+        #expect(try Message(payload: Message.macStatus(status).encoded()) == .macStatus(status))
+        let none = MacStatus()
+        #expect(try Message(payload: Message.macStatus(none).encoded()) == .macStatus(none))
+    }
+
+    // MARK: Messages from a newer peer
+
+    @Test func decoderSkipsMessagesItCannotDecodeAndKeepsGoing() throws {
+        func frame(_ payload: [UInt8]) -> [UInt8] { [0, 0, 0, UInt8(payload.count)] + payload }
+        var decoder = FrameDecoder()
+        decoder.append(Frame.encode(.ping(timestamp: 1)))
+        decoder.append(frame([0x7F, 1, 2, 3]))       // a message type that doesn't exist yet
+        decoder.append(frame([0x06, 0xEE, 0x01]))    // a key that doesn't exist yet
+        decoder.append(frame([0x05, 0x00, 0x09]))    // a known message with an extra field
+        decoder.append(Frame.encode(.media(.playPause)))
+        #expect(try decoder.next() == .ping(timestamp: 1))
+        #expect(try decoder.next() == .media(.playPause))
+        #expect(try decoder.next() == nil)
+    }
+
+    @Test func decoderStillRejectsACorruptStream() {
+        var decoder = FrameDecoder()
+        decoder.append([0, 0, 0, 3, 0x01, 0, 0]) // a move that is cut short
+        #expect(throws: WireError.truncated) { try decoder.next() }
+    }
+
+    @Test func unknownDisconnectReasonStillMeansTheMacHungUp() throws {
+        #expect(try Message(payload: [0x0D, 0xEE]) == .disconnect(.unknown))
     }
 
     // MARK: Text chunking
@@ -178,7 +225,7 @@ private let samples: [Message] = [
 
     @Test func invalidEnumValueThrows() {
         #expect(throws: WireError.invalidValue) { try Message(payload: [0x05, 0xEE]) }
-        #expect(throws: WireError.invalidValue) { try Message(payload: [0x0D, 0xEE]) }
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x06, 0xEE]) }
     }
 
     @Test func truncatedPayloadThrows() {

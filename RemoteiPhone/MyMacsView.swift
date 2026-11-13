@@ -19,6 +19,14 @@ struct MyMacsView: View {
     @State private var renaming: PairedMac?
     @State private var renameText = ""
     @State private var forgetting: PairedMac?
+    /// The Mac-app update the user already waved away, so each version is mentioned once.
+    @AppStorage("dismissedMacUpdate") private var dismissedMacUpdate = ""
+    @AppStorage("dismissedLegacyMacNotice") private var dismissedLegacyMacNotice = false
+
+    /// A paired Mac whose app is too old to announce its own updates: it needs one manual update.
+    private var legacyMac: PairedMac? {
+        dismissedLegacyMacNotice ? nil : client.pairedMacs.first { client.legacyMacIDs.contains($0.macID) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -51,6 +59,18 @@ struct MyMacsView: View {
 
             if let notice = client.notice {
                 Banner(text: notice, symbol: "info.circle.fill") { client.notice = nil }
+            }
+            if let update = client.macUpdate, update.version != dismissedMacUpdate {
+                Banner(
+                    text: "Version \(update.version) of the Mac app is ready. On \(update.macName), click the menu-bar icon and choose “Update to \(update.version)…”.",
+                    symbol: "arrow.down.circle.fill"
+                ) { dismissedMacUpdate = update.version }
+            }
+            if let mac = legacyMac {
+                Banner(
+                    text: "The app on \(mac.displayName) is an older version. Update it once and it will tell you about new versions from then on: tap “Get the Mac app” below.",
+                    symbol: "arrow.down.circle.fill"
+                ) { dismissedLegacyMacNotice = true }
             }
             if client.localNetworkDenied {
                 Banner(text: "Local Network access is off. Enable it in Settings › CouchRemote to find your Macs.", symbol: "wifi.exclamationmark", action: nil)

@@ -22,6 +22,8 @@ final class RemoteServer {
 
     @ObservationIgnored let pairing: PairingStore
     @ObservationIgnored let sleepTimer: SleepTimer
+    /// The version of a newer Mac app, if the update check found one (passed on to the phone).
+    @ObservationIgnored var updateAvailable: () -> String? = { nil }
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var active: Session?
     @ObservationIgnored private var unauthenticated: [ObjectIdentifier: Session] = [:]
@@ -144,7 +146,10 @@ final class RemoteServer {
     }
 
     func pushStatus() {
-        active?.send(.macStatus(MacStatus(sleepTimerRemaining: sleepTimer.remainingSeconds())))
+        active?.send(.macStatus(MacStatus(
+            sleepTimerRemaining: sleepTimer.remainingSeconds(),
+            updateAvailable: updateAvailable()
+        )))
     }
 
     // MARK: Listener
@@ -161,6 +166,7 @@ final class RemoteServer {
                 txtRecord: Self.txtRecord([
                     (Service.txtMacID, pairing.macID.uuidString),
                     (Service.txtVersion, String(Message.protocolVersion)),
+                    (Service.txtAppVersion, UpdateChecker.current?.description ?? "0"),
                 ])
             )
             // All Network callbacks are delivered on the main queue (`start(queue: .main)`).
@@ -331,9 +337,9 @@ final class RemoteServer {
     }
 
     private func authenticate(_ session: Session, version: UInt8, deviceID: UUID, pairingID: UUID, name: String, proof: [UInt8]) {
-        guard version == Message.protocolVersion else {
-            log.error("Phone speaks protocol v\(version), we speak v\(Message.protocolVersion)")
-            showNotice("An iPhone with a different app version tried to connect. Update the other app.")
+        guard Message.canTalk(toPeerVersion: version) else {
+            log.error("Phone speaks protocol v\(version), we need at least v\(Message.minimumPeerVersion)")
+            showNotice("An iPhone with an older app tried to connect. Update the iPhone app in the App Store.")
             unauthenticated[ObjectIdentifier(session)] = nil
             session.send(.welcome(protocolVersion: Message.protocolVersion, macID: pairing.macID, name: macName))
             session.sendAndClose(.disconnect(.versionMismatch))

@@ -46,7 +46,8 @@ get up to pause, skip, fix the volume, or type a search. It's two small native a
 - **Sleep timer:** the Mac keeps it, so it still sleeps if your phone locks. Plus a night mode, and the
   phone is allowed to auto-lock after a few minutes.
 - **Mac niceties:** keeps the display awake while a phone is connected, launch at login, accept/refuse
-  connections, and a pairing window with a QR code.
+  connections, and a pairing window with a QR code. Once a day it checks GitHub for a newer release
+  and offers the download in its menu (and on the phone); it never installs anything by itself.
 
 **Security.** A remote that can type on your computer must not be open to the whole Wi-Fi network, and
 laptops join café and office networks. So every connection is TLS 1.2 with a per-phone pre-shared key
@@ -221,14 +222,17 @@ a URL at launch (used for simulator testing, which has no camera). Neither exist
 
 ## Wire protocol (v3)
 
-Frame: `[u32 big-endian length][payload]`, payload `[u8 tag][fields…]`, max 1024 bytes. `hello`/`welcome`
-begin with the protocol version so a mismatch is reported cleanly ("Update the other app"). Messages:
+Frame: `[u32 big-endian length][payload]`, payload `[u8 tag][fields…]`, max 1024 bytes. Messages:
 `hello` · `welcome` · `move` · `button` · `click` · `scroll` · `media` · `key(code, modifiers)` · `text` ·
-`sleepTimer` · `macStatus` (tag/length/value, unknown entries skipped, so stage 3 can add now-playing,
-volume and output device) · `disconnect(reason)` · `ping`/`pong`. Existing enum raw values never change,
-only get appended. The version is bumped whenever appended values would trip up an older peer (v3 added zoom
-keys and brightness media keys), so an out-of-date app shows "Update the other app" instead of dropping the
-link: **after upgrading, update both the Mac app and the iPhone app.**
+`sleepTimer` · `macStatus` (tag/length/value: sleep-timer time left, an available Mac app update) ·
+`disconnect(reason)` · `ping`/`pong`. Existing enum raw values never change, only get appended.
+
+**Old and new apps keep working together.** A message a peer can't decode (a new tag, a new key, an extra
+field) is skipped, not treated as an error, so a newer app talks to an older one minus the new feature.
+`hello`/`welcome` begin with the protocol version, and a peer is refused only when it is older than
+`Message.minimumPeerVersion`; the phone then says which of the two apps to update. Raise that minimum
+only for a change an older peer can't survive. One exception: apps up to iPhone 0.3.1 / Mac 0.3.2 demand
+an exact version match, so the first bump past v3 still needs those to be updated once.
 Details: `Packages/RemoteKit/Sources/RemoteKit/WireFormat.swift`.
 
 ## License

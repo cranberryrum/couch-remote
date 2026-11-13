@@ -30,6 +30,6 @@ struct RootView: View {
         .background(ActivityMonitor { idle.noteActivity() })
         .preferredColorScheme(.dark)
         .onOpenURL { client.handle(url: $0) }
-        .reviewPrompt(inSession: showsRemote)
+        .reviewPrompt(inSession: showsRemote, endedWithProblem: client.notice != nil)
     }
 }

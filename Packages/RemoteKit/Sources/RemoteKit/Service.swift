@@ -9,6 +9,9 @@ public enum Service {
     public static let txtMacID = "mid"
     /// TXT-record key carrying the protocol version.
     public static let txtVersion = "v"
+    /// TXT-record key carrying the Mac app's version ("0.3.3"). Mac apps up to 0.3.2 don't send it,
+    /// which is how the phone recognizes one that can't yet tell you about updates.
+    public static let txtAppVersion = "av"
 
     /// TCP settings for the control channel: Nagle off so small motion packets leave
     /// immediately, keepalive so a vanished phone is noticed within ~11 s.
