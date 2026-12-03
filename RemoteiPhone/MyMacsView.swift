@@ -1,12 +1,17 @@
 import RemoteKit
 import SwiftUI
 
-/// Home screen whenever you're not connected. Nothing here connects by itself.
+/// Home screen. The Mac you'll most likely use sits on a glass display at the top; the rest are keys
+/// on a tray under it. Nothing connects by itself: tap a Mac to open the remote out of it, pull the
+/// remote down to put it back. Long press a Mac for more; swipe one on the tray left to forget it.
 struct MyMacsView: View {
     let client: RemoteClient
     @Binding var night: Bool
+    let home: HomePull
 
     @Environment(\.theme) private var theme
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
     @State private var showScanner = false
     #if DEBUG
     // Test hooks: COUCHREMOTE_DEBUG_OPEN_ABOUT=1 / COUCHREMOTE_DEBUG_OPEN_GET_MAC=1 opens the sheet at launch (simulator screenshots).
@@ -19,6 +24,10 @@ struct MyMacsView: View {
     @State private var renaming: PairedMac?
     @State private var renameText = ""
     @State private var forgetting: PairedMac?
+    /// The row swiped open to show its Forget key (one at a time).
+    @State private var openRow: UUID?
+    /// A row is being swiped: its tap (which ends with the same touch) stands down.
+    @State private var swiping = false
     /// The Mac-app update the user already waved away, so each version is mentioned once.
     @AppStorage("dismissedMacUpdate") private var dismissedMacUpdate = ""
     @AppStorage("dismissedLegacyMacNotice") private var dismissedLegacyMacNotice = false
@@ -35,6 +44,18 @@ struct MyMacsView: View {
                     .font(.largeTitle.bold())
                     .foregroundStyle(theme.foreground)
                 Spacer()
+                if store.isTestBuild {
+                    Button {
+                        presentPro(.debug)
+                    } label: {
+                        Image(systemName: "ladybug")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(theme.secondary)
+                            .frame(width: 40, height: 44)
+                    }
+                    .buttonStyle(IconButtonStyle())
+                    .accessibilityLabel("Debug")
+                }
                 Button {
                     showAbout = true
                 } label: {
@@ -46,7 +67,7 @@ struct MyMacsView: View {
                 .buttonStyle(IconButtonStyle())
                 .accessibilityLabel("About the creator")
                 Button {
-                    night.toggle()
+                    if store.isUnlocked { night.toggle() } else { presentPro(.paywall(.locked(.nightMode))) }
                 } label: {
                     Image(systemName: night ? "moon.fill" : "moon")
                         .font(.system(size: 20, weight: .semibold))
@@ -55,6 +76,11 @@ struct MyMacsView: View {
                 }
                 .buttonStyle(IconButtonStyle())
                 .accessibilityLabel("Night mode")
+            }
+
+            HStack {
+                ProStatusChip()
+                Spacer(minLength: 0)
             }
 
             if let notice = client.notice {
@@ -73,38 +99,28 @@ struct MyMacsView: View {
                 ) { dismissedLegacyMacNotice = true }
             }
             if client.localNetworkDenied {
-                Banner(text: "Local Network access is off. Enable it in Settings › CouchRemote to find your Macs.", symbol: "wifi.exclamationmark", action: nil)
+                Banner(text: "Local Network access is off. Enable it in Settings › Couch Remote to find your Macs.", symbol: "wifi.exclamationmark", action: nil)
             }
 
             if client.pairedMacs.isEmpty {
-                emptyState
+                // Nothing paired yet: the setup, with its own keys.
+                SetupView(client: client, getMacApp: { showGetMac = true }, scan: { showScanner = true })
             } else {
                 macList
-            }
 
-            Button {
-                showScanner = true
-            } label: {
-                Label("Pair another Mac", systemImage: "qrcode.viewfinder")
-                    .font(.headline)
-                    .foregroundStyle(theme.foreground)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-            }
-            .buttonStyle(TapStyle(radius: Radius.card))
-
-            // One way in to the Mac app at a time: the empty state has its own button, so this
-            // link only shows once there are Macs.
-            if !client.pairedMacs.isEmpty {
-                Button {
-                    showGetMac = true
-                } label: {
-                    Label("Get the Mac app", systemImage: "arrow.down.circle")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(theme.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+                // The two ways to add a Mac, as keys on a tray like the remote's.
+                KeyCluster {
+                    HStack(spacing: KeyMetrics.gap) {
+                        HomeKey(symbol: "qrcode.viewfinder", title: "Pair another Mac", pro: pairingNeedsPro) {
+                            if pairingNeedsPro {
+                                presentPro(.paywall(.locked(.macs)))
+                            } else {
+                                showScanner = true
+                            }
+                        }
+                        HomeKey(symbol: "arrow.down.circle", title: "Get the Mac app") { showGetMac = true }
+                    }
                 }
-                .buttonStyle(IconButtonStyle())
             }
         }
         .padding(.horizontal, 16)
@@ -130,117 +146,228 @@ struct MyMacsView: View {
         } message: {
             Text("Leave empty to use the Mac's own name.")
         }
-        .confirmationDialog(
-            "Forget \(forgetting?.displayName ?? "this Mac")?",
-            isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
-            titleVisibility: .visible,
-            presenting: forgetting
-        ) { mac in
-            Button("Forget", role: .destructive) { client.forget(mac.macID) }
-        } message: { _ in
-            Text("You'll need to pair it again from the Mac's “Pair New iPhone…” menu.")
+        .sheet(item: $forgetting) { mac in
+            ForgetSheet(mac: mac) {
+                withAnimation(Motion.standard) { client.forget(mac.macID) }
+                forgetting = nil
+            } cancel: {
+                forgetting = nil
+            }
+            .environment(\.theme, theme)
         }
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Spacer()
-            Image(systemName: "laptopcomputer.and.iphone")
-                .font(.system(size: 40))
-                .foregroundStyle(theme.secondary)
-            Text("Set up your Mac")
-                .font(.title2.bold())
-                .foregroundStyle(theme.foreground)
-            VStack(alignment: .leading, spacing: 14) {
-                emptyStep(1, "Get the free CouchRemote app on your Mac.")
-                emptyStep(2, "Open it and choose “Pair New iPhone…” from its menu-bar icon.")
-                emptyStep(3, "Tap “Pair another Mac” below and scan the code.")
-            }
-            Button {
-                showGetMac = true
-            } label: {
-                Label("Get the Mac app", systemImage: "arrow.down.circle")
-                    .font(.headline)
-                    .foregroundStyle(theme.foreground)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-            }
-            .buttonStyle(TapStyle(radius: Radius.card, prominent: true))
-            Spacer()
+    /// The Mac the remote is connected to (or getting back to), if any.
+    private var sessionMac: PairedMac? {
+        switch client.phase {
+        case .connected(let id), .reconnecting(let id): client.mac(id)
+        case .idle, .connecting: nil
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
     }
 
-    private func emptyStep(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(number)")
-                .font(.footnote.weight(.bold).monospacedDigit())
-                .foregroundStyle(theme.foreground)
-                .frame(width: 24, height: 24)
-                .background(theme.controlFill, in: Circle())
-            Text(text)
-                .font(.body)
-                .foregroundStyle(theme.foreground)
-        }
+    /// Free plan: a second Mac is Pro.
+    private var pairingNeedsPro: Bool {
+        !store.isUnlocked && !client.pairedMacs.isEmpty
+    }
+
+    /// The Mac on the display: the live one, the one connecting, else the first that can connect.
+    private var featured: PairedMac? {
+        if let mac = sessionMac { return mac }
+        if case .connecting(let id) = client.phase, let mac = client.mac(id) { return mac }
+        let macs = client.pairedMacs
+        return macs.first { client.isOnline($0.macID) && !store.isLocked($0.macID, among: macs) }
+            ?? macs.first { client.isOnline($0.macID) }
+            ?? macs.first
     }
 
     private var macList: some View {
-        List {
-            ForEach(client.pairedMacs) { mac in
-                row(mac)
-                    .listRowBackground(
-                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(theme.controlFill)
-                    )
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Forget", role: .destructive) { forgetting = mac }
+        let featured = featured
+        let others = client.pairedMacs.filter { $0.macID != featured?.macID }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let mac = featured {
+                    Shelf(title: "Your Mac", innerRadius: Radius.card) {
+                        StatusTag(text: status(for: mac), color: statusColor(for: mac), blinking: client.phase == .connecting(mac.macID))
+                    } content: {
+                        display(mac)
                     }
-                    .contextMenu {
-                        Button("Rename") {
-                            renameText = mac.customName ?? ""
-                            renaming = mac
+                        .contextMenu {
+                            menu(for: mac)
+                        } preview: {
+                            MacPreviewCard(mac: mac, status: status(for: mac), online: client.isOnline(mac.macID))
+                                .environment(\.theme, theme)
                         }
-                        Button("Forget", role: .destructive) { forgetting = mac }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { home.rowFrames[mac.macID] = $0 }
+                        .id(mac.macID)
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+
+                if !others.isEmpty {
+                    // The rest, as keys on one titled tray.
+                    Shelf(title: "Other Macs", innerRadius: KeyMetrics.keyRadius, inset: KeyMetrics.gap) {
+                        Text("\(others.count)")
+                            .font(Faces.label(10.5))
+                            .tracking(1)
+                            .foregroundStyle(theme.secondary)
+                    } content: {
+                        VStack(spacing: KeyMetrics.gap) {
+                            ForEach(others) { mac in
+                                SwipeToForget(
+                                    isOpen: Binding(get: { openRow == mac.macID }, set: { openRow = $0 ? mac.macID : (openRow == mac.macID ? nil : openRow) }),
+                                    onSwiping: { swiping = $0 },
+                                    onForget: { forgetting = mac }
+                                ) {
+                                    row(mac)
+                                }
+                                .contextMenu {
+                                    menu(for: mac)
+                                } preview: {
+                                    MacPreviewCard(mac: mac, status: status(for: mac), online: client.isOnline(mac.macID))
+                                        .environment(\.theme, theme)
+                                }
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { home.rowFrames[mac.macID] = $0 }
+                                .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.94))))
+                            }
+                        }
                     }
+                    .padding(.top, 14)
+                }
             }
+            .padding(.vertical, 4)
+            .animation(Motion.standard, value: featured?.macID)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDisabled(openRow != nil)
+        .scrollClipDisabled()
     }
 
+    private func display(_ mac: PairedMac) -> some View {
+        let locked = store.isLocked(mac.macID, among: client.pairedMacs)
+        let live = sessionMac?.macID == mac.macID
+        let online = client.isOnline(mac.macID)
+        let busy: Bool = { if case .connecting = client.phase { return true } else { return false } }()
+        return MacDisplay(
+            mac: mac,
+            status: status(for: mac),
+            online: online,
+            live: live,
+            connecting: client.phase == .connecting(mac.macID),
+            locked: locked
+        ) {
+            tap(mac, locked: locked, live: live)
+        }
+        .disabled(!locked && !live && (!online || busy))
+    }
+
+    private func tap(_ mac: PairedMac, locked: Bool, live: Bool) {
+        if locked {
+            presentPro(.paywall(.locked(.macs)))
+        } else if live {
+            home.present(from: mac.macID)
+        } else {
+            connect(mac)
+        }
+    }
+
+    @ViewBuilder
+    private func menu(for mac: PairedMac) -> some View {
+        let live = sessionMac?.macID == mac.macID
+        let locked = store.isLocked(mac.macID, among: client.pairedMacs)
+        if live {
+            Button("Open the remote", systemImage: "arrow.up.left.and.arrow.down.right") { home.present(from: mac.macID) }
+        } else if client.isOnline(mac.macID), !locked {
+            Button("Connect", systemImage: "dot.radiowaves.left.and.right") { connect(mac) }
+        }
+        if locked {
+            Button("Make this my free Mac", systemImage: "star") { store.freeMacID = mac.macID }
+        }
+        Button("Rename", systemImage: "pencil") {
+            renameText = mac.customName ?? ""
+            renaming = mac
+        }
+        Divider()
+        Button("Forget this Mac", systemImage: "trash", role: .destructive) { forgetting = mac }
+    }
+
+    private func statusColor(for mac: PairedMac) -> Color {
+        if sessionMac?.macID == mac.macID || client.isOnline(mac.macID) { return theme.good }
+        if client.phase == .connecting(mac.macID) { return theme.pending }
+        return theme.secondary.opacity(0.5)
+    }
+
+    private func status(for mac: PairedMac) -> String {
+        let live = sessionMac?.macID == mac.macID
+        let connecting = client.phase == .connecting(mac.macID)
+        return live ? "CONNECTED" : connecting ? "CONNECTING…" : (client.isOnline(mac.macID) ? "ONLINE · READY" : "OFFLINE")
+    }
+
+    private func connect(_ mac: PairedMac) {
+        home.originID = mac.macID
+        client.connect(mac.macID)
+    }
+
+    /// A Mac is one big key: press anywhere on it to connect.
     private func row(_ mac: PairedMac) -> some View {
         let online = client.isOnline(mac.macID)
         let connecting = client.phase == .connecting(mac.macID)
         let busy: Bool = { if case .connecting = client.phase { return true } else { return false } }()
+        let locked = store.isLocked(mac.macID, among: client.pairedMacs)
+        let live = sessionMac?.macID == mac.macID
+        let status = status(for: mac)
 
-        return HStack(spacing: 12) {
-            Circle()
-                .fill(online ? theme.good : theme.bad.opacity(0.7))
-                .frame(width: 9, height: 9)
-                .padding(.leading, 14)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(mac.displayName)
-                    .font(.headline)
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
-                Text(connecting ? "Connecting…" : (online ? "Online" : "Offline"))
-                    .font(.caption)
-                    .foregroundStyle(theme.secondary)
+        return Button {
+            guard !swiping else { return }
+            if openRow != nil { openRow = nil; return }
+            tap(mac, locked: locked, live: live)
+        } label: {
+            HStack(spacing: 12) {
+                LED(color: online ? theme.good : theme.secondary.opacity(0.5), blinking: connecting)
+                    .padding(.leading, 16)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(mac.displayName)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(theme.foreground)
+                        .lineLimit(1)
+                    TextMorph(status)
+                        .font(Faces.label(10))
+                        .tracking(0.6)
+                        .foregroundStyle(theme.secondary)
+                }
+                .opacity(locked ? 0.5 : 1)
+                Spacer(minLength: 8)
+                Group {
+                    if locked {
+                        HStack(spacing: 4) {
+                            Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold))
+                            Text("PRO").font(Faces.label(10)).tracking(0.6)
+                        }
+                        .foregroundStyle(theme.chipText)
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .background(theme.chip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    } else if connecting {
+                        ProgressView().tint(theme.foreground)
+                    } else if live {
+                        HStack(spacing: 5) {
+                            Text("OPEN").font(Faces.label(10.5)).tracking(0.6)
+                            Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundStyle(theme.accent)
+                    } else if online {
+                        HStack(spacing: 5) {
+                            Text("CONNECT").font(Faces.label(10.5)).tracking(0.6)
+                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundStyle(theme.accent)
+                    }
+                }
+                .padding(.trailing, 16)
             }
-            Spacer()
-            if connecting {
-                ProgressView().tint(theme.foreground).padding(.trailing, 18)
-            } else {
-                Button("Connect") { client.connect(mac.macID) }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.roundedRectangle(radius: Radius.chip))
-                    .tint(theme.night ? theme.good.opacity(0.5) : .accentColor)
-                    .disabled(!online || busy)
-                    .padding(.trailing, 10)
-            }
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         }
-        .frame(minHeight: 62)
+        .buttonStyle(TapStyle(radius: KeyMetrics.keyRadius, outlined: false))
+        .disabled(!locked && !live && (!online || busy))
+        .accessibilityLabel("\(mac.displayName), \(status.lowercased())")
     }
 }
 
@@ -254,21 +381,22 @@ struct Banner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol)
-                .foregroundStyle(theme.accent)
+                .foregroundStyle(theme.night ? theme.glassText : theme.accent)
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(theme.foreground)
+                .foregroundStyle(theme.glassText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let action {
                 Button(action: action) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.bold))
-                        .foregroundStyle(theme.secondary)
+                        .foregroundStyle(theme.glassDim)
                 }
                 .accessibilityLabel("Dismiss")
             }
         }
         .padding(12)
-        .background(theme.controlFill, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .background(theme.glass, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
+

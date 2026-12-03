@@ -25,6 +25,29 @@ final class RemoteClient {
     private(set) var rttMs: Double?
     private(set) var macStatus: MacStatus?
     private(set) var localNetworkDenied = false
+    /// Macs running Couch Remote on this network that this iPhone isn't paired with yet, so the
+    /// setup screen can show how far along each one is.
+    var nearbyMacs: [NearbyMac] {
+        #if DEBUG
+        if let debugNearby { return debugNearby }
+        #endif
+        return discoveredMacs
+    }
+    private var discoveredMacs: [NearbyMac] = []
+    #if DEBUG
+    /// Debug panel / COUCHREMOTE_DEBUG_NEARBY (none, found, ready, code): stands in for what's on the
+    /// Wi-Fi, to review the setup screen. nil = what's really there.
+    var debugNearby: [NearbyMac]? = {
+        let mac = { (access: Bool, code: Bool) in [NearbyMac(id: UUID(), name: "Aditya’s MacBook Air", accessibility: access, showingCode: code)] }
+        switch ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_NEARBY"] {
+        case "none": return []
+        case "found": return mac(false, false)
+        case "ready": return mac(true, false)
+        case "code": return mac(true, true)
+        default: return nil
+        }
+    }()
+    #endif
     /// A newer Mac app the Mac told us about (it checks; the phone never does). Kept after the
     /// link ends so My Macs can mention it.
     private(set) var macUpdate: (macName: String, version: String)?
@@ -134,7 +157,7 @@ final class RemoteClient {
 
     func handle(url: URL) {
         guard let invite = PairingInvite(url: url) else {
-            notice = "That link isn't a CouchRemote pairing code."
+            notice = "That link isn't a Couch Remote pairing code."
             return
         }
         pair(invite)
@@ -158,6 +181,17 @@ final class RemoteClient {
         pairedMacs.removeAll { $0.macID == id }
         persist()
     }
+
+    #if DEBUG
+    /// Debug panel: made-up paired Macs, to review the My Macs list and the free plan's locks
+    /// without real Macs. They show as offline; forget them like any other Mac.
+    func debugAddSampleMacs() {
+        for name in ["Living room Mac mini", "MacBook Pro", "Studio iMac"] {
+            pairedMacs.append(PairedMac(macID: UUID(), macName: name, pairingID: UUID(), key: Data(count: 32)))
+        }
+        persist()
+    }
+    #endif
 
     func rename(_ id: UUID, to name: String) {
         guard let index = pairedMacs.firstIndex(where: { $0.macID == id }) else { return }
@@ -213,6 +247,7 @@ final class RemoteClient {
         endpoints = [:]
         onlineMacIDs = []
         legacyMacIDs = []
+        discoveredMacs = []
     }
 
     private func browserStateChanged(_ state: NWBrowser.State) {
@@ -236,12 +271,22 @@ final class RemoteClient {
         // appear once per interface (Wi-Fi, peer-to-peer); keep one, preferring Wi-Fi/Ethernet.
         var best: [UUID: (endpoint: NWEndpoint, rank: Int)] = [:]
         var legacy: Set<UUID> = []
+        var nearby: [UUID: NearbyMac] = [:]
+        let paired = Set(pairedMacs.map(\.macID))
         for result in results {
             guard case .bonjour(let record) = result.metadata,
                   let idString = record[Service.txtMacID],
                   let id = UUID(uuidString: idString)
             else { continue }
             if record[Service.txtAppVersion] == nil { legacy.insert(id) }
+            if !paired.contains(id), case .service(let name, _, _, _) = result.endpoint {
+                nearby[id] = NearbyMac(
+                    id: id,
+                    name: name,
+                    accessibility: record[Service.txtAccessibility].map { $0 == "1" },
+                    showingCode: record[Service.txtPairing] == "1"
+                )
+            }
             let rank = result.interfaces.contains { $0.type == .wifi || $0.type == .wiredEthernet } ? 0 : 1
             if let existing = best[id], existing.rank <= rank { continue }
             best[id] = (result.endpoint, rank)
@@ -249,6 +294,7 @@ final class RemoteClient {
         endpoints = best.mapValues(\.endpoint)
         onlineMacIDs = Set(best.keys)
         legacyMacIDs = legacy
+        discoveredMacs = nearby.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     // MARK: Connecting
@@ -291,7 +337,7 @@ final class RemoteClient {
             } else if case .reconnecting = phase {
                 fail("Lost connection to \(mac.displayName). Is it still running, on the same Wi-Fi?")
             } else {
-                fail("\(mac.displayName) isn't reachable. Is CouchRemote running on it, on the same Wi-Fi?")
+                fail("\(mac.displayName) isn't reachable. Is Couch Remote running on it, on the same Wi-Fi?")
             }
             return
         }
@@ -502,4 +548,17 @@ final class RemoteClient {
         macStatus = nil
         macStatusReceivedAt = nil
     }
+}
+
+/// A Mac with Couch Remote running on this network that this iPhone isn't paired with.
+struct NearbyMac: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    /// Whether the Mac app has the Accessibility permission; nil when its app is too old to say.
+    let accessibility: Bool?
+    /// The Mac is showing a pairing code right now.
+    let showingCode: Bool
+
+    /// Setup on the Mac is done as far as the phone can tell.
+    var isReady: Bool { accessibility != false }
 }
