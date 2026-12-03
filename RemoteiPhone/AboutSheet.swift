@@ -1,7 +1,7 @@
 import RemoteKit
 import SwiftUI
 
-/// About the creator: the app is free, so this is where the thanks go.
+/// About the creator: who made it, and where the thanks go.
 struct AboutSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -11,7 +11,7 @@ struct AboutSheet: View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? ""
         let build = info?["CFBundleVersion"] as? String ?? ""
-        return "CouchRemote \(short) (\(build))"
+        return "Couch Remote \(short) (\(build))"
     }
 
     var body: some View {
@@ -24,27 +24,31 @@ struct AboutSheet: View {
                     Text("Made by \(Creator.name)")
                         .font(.title2.bold())
                         .foregroundStyle(theme.foreground)
-                    Text("I built CouchRemote so I could watch from bed without getting up. It's free and open source. If it's useful to you, say hi.")
+                    Text("I built Couch Remote so I could watch from bed without getting up. It's open source, free to try, and Pro keeps the lights on. If it's useful to you, say hi.")
                         .font(.subheadline)
                         .foregroundStyle(theme.secondary)
                 }
                 .reveal(shown, order: 1, reduceMotion: reduceMotion)
 
-                Card {
+                Shelf("Find me") {
+                    Card {
                     linkRow("globe", "Website", Creator.websiteLabel, Creator.website)
                     RowDivider()
                     linkRow("at", "X (Twitter)", Creator.twitterLabel, Creator.twitter)
                     RowDivider()
                     linkRow("chevron.left.forwardslash.chevron.right", "Source code", "GitHub", Creator.sourceCode)
+                    }
                 }
                 .reveal(shown, order: 2, reduceMotion: reduceMotion)
 
                 // A free app with no ads lives on ratings, so make leaving one a single tap.
-                Card {
+                Shelf("Help it grow") {
+                    Card {
                     linkRow("star", "Rate on the App Store", "", Creator.iPhoneAppReview)
                     RowDivider()
                     ShareLink(item: Creator.iPhoneAppStore) {
                         row("square.and.arrow.up", "Share the app", "")
+                    }
                     }
                 }
                 .reveal(shown, order: 3, reduceMotion: reduceMotion)
@@ -75,7 +79,7 @@ struct AboutSheet: View {
             .scaledToFill()
             .frame(width: 96, height: 96)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
+            .overlay(shape.strokeBorder(theme.border, lineWidth: 1))
             .accessibilityLabel("Portrait of \(Creator.name)")
             // It arrives out of a soft blur and settles with a small, slightly springy scale-up.
             // Scale is the innermost modifier, so it takes the spring; opacity and blur take the ease-out.
@@ -120,9 +124,9 @@ extension View {
                 .environment(\.theme, theme)
                 .presentationDetents([.fraction(0.68), .large])
                 .presentationDragIndicator(.visible)
-                .presentationCornerRadius(Radius.surface)
+                .sheetCorners()
                 .presentationBackground(theme.sheetBackground)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(theme.colorScheme)
         }
     }
 }

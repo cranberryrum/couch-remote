@@ -22,7 +22,7 @@ struct GetMacAppSheet: View {
                     Text("Get the Mac app")
                         .font(.title2.bold())
                         .foregroundStyle(theme.foreground)
-                    Text("CouchRemote needs a small free app on your Mac. Send yourself the link and open it on the Mac.")
+                    Text("Couch Remote needs its small free companion app on your Mac. Send yourself the link and open it on the Mac.")
                         .font(.subheadline)
                         .foregroundStyle(theme.secondary)
                 }
@@ -30,7 +30,7 @@ struct GetMacAppSheet: View {
                 .padding(.top, 28)
 
                 VStack(spacing: 10) {
-                    ShareLink(item: MacApp.downloadURL, subject: Text("CouchRemote for Mac")) {
+                    ShareLink(item: MacApp.downloadURL, subject: Text("Couch Remote for Mac")) {
                         Label("Send link to my Mac", systemImage: "square.and.arrow.up")
                             .font(.headline)
                             .foregroundStyle(theme.foreground)
@@ -56,7 +56,7 @@ struct GetMacAppSheet: View {
                         .font(.caption.weight(.semibold))
                         .tracking(0.6)
                         .foregroundStyle(theme.secondary)
-                    step(1, "Open the link: the download starts. Open the DMG and drag CouchRemote to Applications.")
+                    step(1, "Open the link: the download starts. Open the DMG and drag the app to Applications.")
                     step(2, "Open it. A short welcome walks you through the one permission it needs.")
                     step(3, "Choose “Show pairing code” there, then scan it with this app.")
                 }
@@ -108,9 +108,9 @@ extension View {
                 .environment(\.theme, theme)
                 .presentationDetents([.fraction(0.66), .large])
                 .presentationDragIndicator(.visible)
-                .presentationCornerRadius(Radius.surface)
+                .sheetCorners()
                 .presentationBackground(theme.sheetBackground)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(theme.colorScheme)
         }
     }
 }

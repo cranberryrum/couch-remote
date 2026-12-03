@@ -29,7 +29,7 @@ struct PairingScannerView: View {
     @ViewBuilder
     private var content: some View {
         if !DataScannerViewController.isSupported {
-            message("Scanning isn't available on this device.\nScan the code with the Camera app instead: it opens CouchRemote.")
+            message("Scanning isn't available on this device.\nScan the code with the Camera app instead: it opens Couch Remote.")
         } else if cameraAllowed == false {
             VStack(spacing: 14) {
                 message("Camera access is off.")
@@ -44,7 +44,7 @@ struct PairingScannerView: View {
                     if !onCode(code) { rejected = true }
                 }
                 .ignoresSafeArea()
-                Text(rejected ? "That isn't a CouchRemote code." : "On your Mac: menu bar › Pair New iPhone…")
+                Text(rejected ? "That isn't a Couch Remote code." : "On your Mac: menu bar › Pair New iPhone…")
                     .font(.footnote.weight(.medium))
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(.black.opacity(0.7), in: Capsule())

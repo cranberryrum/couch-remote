@@ -4,17 +4,140 @@ import UIKit
 
 struct TrackpadView: UIViewRepresentable {
     let client: RemoteClient
-    var night = false
+    /// The colour of the fading line a finger leaves on the glass.
+    var traceColor: UIColor
 
     func makeUIView(context: Context) -> TrackpadUIView {
         let view = TrackpadUIView()
         view.send = { [client] message in client.send(message) }
-        view.backgroundColor = Theme(night: night).surfaceUIColor
+        view.trace.color = traceColor
         return view
     }
 
     func updateUIView(_ uiView: TrackpadUIView, context: Context) {
-        uiView.backgroundColor = Theme(night: night).surfaceUIColor
+        uiView.trace.color = traceColor
+    }
+}
+
+/// Draws where fingers have been: a fine line that tapers to nothing at its tail, with a soft glow
+/// around it, so it blurs away behind the finger in under half a second. A faint light sits under
+/// the fingertip. It only redraws while a trail is visible, and never takes touches.
+final class TouchTraceView: UIView {
+    var color = UIColor.red { didSet { setNeedsDisplay() } }
+
+    private struct Sample { let point: CGPoint; let time: CFTimeInterval }
+    private var trails: [ObjectIdentifier: [Sample]] = [:]
+    private var down: Set<ObjectIdentifier> = []
+    private var link: CADisplayLink?
+    private static let lifetime: CFTimeInterval = 0.42
+    private static let maxWidth: CGFloat = 2.6
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = false
+        backgroundColor = .clear
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func add(_ point: CGPoint, for touch: UITouch) {
+        let id = ObjectIdentifier(touch)
+        down.insert(id)
+        trails[id, default: []].append(Sample(point: point, time: CACurrentMediaTime()))
+        startLink()
+    }
+
+    func lift(_ touch: UITouch) {
+        down.remove(ObjectIdentifier(touch))
+    }
+
+    private func startLink() {
+        guard link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func step() {
+        let now = CACurrentMediaTime()
+        for key in trails.keys {
+            trails[key]?.removeAll { now - $0.time > Self.lifetime }
+            if trails[key]?.isEmpty == true, !down.contains(key) { trails[key] = nil }
+        }
+        setNeedsDisplay()
+        if trails.isEmpty && down.isEmpty {
+            link?.invalidate()
+            link = nil
+        }
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        let now = CACurrentMediaTime()
+        for (id, samples) in trails {
+            if samples.count > 1, let ribbon = Self.ribbon(samples, now: now) {
+                // The glow, then the crisp core on top.
+                context.saveGState()
+                context.setShadow(offset: .zero, blur: 12, color: color.withAlphaComponent(0.9).cgColor)
+                context.setFillColor(color.withAlphaComponent(0.55).cgColor)
+                context.addPath(ribbon)
+                context.fillPath()
+                context.restoreGState()
+                context.setFillColor(color.withAlphaComponent(0.95).cgColor)
+                context.addPath(ribbon)
+                context.fillPath()
+            }
+            if down.contains(id), let last = samples.last {
+                let colors = [color.withAlphaComponent(0.22).cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                    context.drawRadialGradient(gradient, startCenter: last.point, startRadius: 0, endCenter: last.point, endRadius: 22, options: [])
+                }
+            }
+        }
+    }
+
+    /// A filled outline around the smoothed path, widest at the finger and tapering to a point at the
+    /// tail, with curves through the midpoints so it never shows joints.
+    private static func ribbon(_ samples: [Sample], now: CFTimeInterval) -> CGPath? {
+        let n = samples.count
+        // Light smoothing: each point is a weighted average of itself and its neighbours.
+        let points: [CGPoint] = samples.indices.map { i in
+            let a = samples[max(0, i - 1)].point, p = samples[i].point, b = samples[min(n - 1, i + 1)].point
+            return CGPoint(x: (a.x + 2 * p.x + b.x) / 4, y: (a.y + 2 * p.y + b.y) / 4)
+        }
+        var left: [CGPoint] = [], right: [CGPoint] = []
+        for i in 0..<n {
+            let a = points[max(0, i - 1)], b = points[min(n - 1, i + 1)]
+            var nx = -(b.y - a.y), ny = b.x - a.x
+            let length = max(hypot(nx, ny), 0.0001)
+            nx /= length; ny /= length
+            let life = max(0, 1 - (now - samples[i].time) / lifetime)
+            let eased = life * life * (3 - 2 * life)
+            let taper = pow(CGFloat(i) / CGFloat(max(1, n - 1)), 0.6)
+            let w = maxWidth * CGFloat(eased) * taper
+            left.append(CGPoint(x: points[i].x + nx * w, y: points[i].y + ny * w))
+            right.append(CGPoint(x: points[i].x - nx * w, y: points[i].y - ny * w))
+        }
+        let path = CGMutablePath()
+        path.move(to: left[0])
+        for i in 1..<max(1, n - 1) {
+            path.addQuadCurve(to: mid(left[i], left[i + 1]), control: left[i])
+        }
+        path.addLine(to: left[n - 1])
+        path.addLine(to: right[n - 1])
+        for i in stride(from: n - 2, to: 0, by: -1) {
+            path.addQuadCurve(to: mid(right[i], right[i - 1]), control: right[i])
+        }
+        path.addLine(to: right[0])
+        path.closeSubpath()
+        return path
+    }
+
+    private static func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
+        CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
     }
 }
 
@@ -28,6 +151,7 @@ struct TrackpadView: UIViewRepresentable {
 /// - 3+ fingers are ignored.
 final class TrackpadUIView: UIView {
     var send: (Message) -> Void = { _ in }
+    let trace = TouchTraceView()
 
     private enum Mode {
         case idle
@@ -72,6 +196,9 @@ final class TrackpadUIView: UIView {
     private var pinchLastSpread: CGFloat = 0
     private let selectionHaptic = UISelectionFeedbackGenerator()
 
+    // Glide ticks: a faint haptic every `Tuning.glideTickDistance` points a finger travels.
+    private var glideTravel: CGFloat = 0
+
     // Drag (tap-then-hold-and-move)
     private var dragCandidate = false
     private var isDragging = false
@@ -82,7 +209,10 @@ final class TrackpadUIView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
-        backgroundColor = UIColor(white: 0.09, alpha: 1)
+        backgroundColor = .clear
+        trace.frame = bounds
+        trace.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(trace)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -121,7 +251,10 @@ final class TrackpadUIView: UIView {
             beginSession(at: touches.first?.timestamp ?? 0)
             haptic.prepare()
         }
-        for touch in touches { touchStarts[touch] = touch.location(in: self) }
+        for touch in touches {
+            touchStarts[touch] = touch.location(in: self)
+            trace.add(touch.location(in: self), for: touch)
+        }
         maxTouches = max(maxTouches, touchStarts.count)
 
         switch touchStarts.count {
@@ -156,9 +289,22 @@ final class TrackpadUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
+            for sample in event?.coalescedTouches(for: touch) ?? [touch] {
+                trace.add(sample.location(in: self), for: touch)
+            }
+        }
+        for touch in touches {
             guard let start = touchStarts[touch] else { continue }
             let p = touch.location(in: self)
             maxTravel = max(maxTravel, hypot(p.x - start.x, p.y - start.y))
+        }
+        if mode == .pointer || mode == .scroll, let touch = touches.first, touchStarts[touch] != nil {
+            let p = touch.location(in: self), q = touch.previousLocation(in: self)
+            glideTravel += hypot(p.x - q.x, p.y - q.y)
+            if glideTravel >= Tuning.glideTickDistance {
+                glideTravel = 0
+                Haptics.glideTick()
+            }
         }
 
         switch mode {
@@ -230,7 +376,10 @@ final class TrackpadUIView: UIView {
 
     private func finish(_ touches: Set<UITouch>, cancelled: Bool) {
         let endTime = touches.map(\.timestamp).max() ?? sessionStart
-        for touch in touches { touchStarts[touch] = nil }
+        for touch in touches {
+            touchStarts[touch] = nil
+            trace.lift(touch)
+        }
 
         if mode == .scroll && touchStarts.count < 2 {
             endScroll(at: endTime)
@@ -250,6 +399,7 @@ final class TrackpadUIView: UIView {
 
     private func beginSession(at time: TimeInterval) {
         mode = .pointer
+        glideTravel = 0
         sessionStart = time
         maxTouches = 0
         maxTravel = 0

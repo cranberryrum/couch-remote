@@ -60,6 +60,9 @@ enum Tuning {
     /// Without a touch for this long, the phone is allowed to auto-lock again.
     static let idleLockDelay: TimeInterval = 5 * 60
 
+    /// Points of finger travel on the trackpad between two faint glide ticks.
+    static let glideTickDistance: CGFloat = 26
+
     // MARK: Sleep timer
 
     static let sleepTimerMinutes = [15, 30, 45, 60, 90]

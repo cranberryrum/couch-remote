@@ -13,6 +13,8 @@ struct KeyboardInputView: UIViewRepresentable {
     @Binding var isActive: Bool
     let onActivity: () -> Void
 
+    @Environment(\.theme) private var theme
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> KeyboardField {
@@ -23,6 +25,7 @@ struct KeyboardInputView: UIViewRepresentable {
         coordinator.onDone = { binding.wrappedValue = false }
 
         let field = KeyboardField()
+        field.apply(theme)
         field.delegate = coordinator
         field.addTarget(coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         field.onEmptyBackspace = { [weak coordinator] in coordinator?.emit(.backspace) }
@@ -36,6 +39,7 @@ struct KeyboardInputView: UIViewRepresentable {
 
     func updateUIView(_ field: KeyboardField, context: Context) {
         context.coordinator.onActivity = onActivity
+        field.apply(theme)
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
@@ -130,23 +134,20 @@ struct KeyboardInputView: UIViewRepresentable {
     }
 }
 
+/// The typing strip: a slice of the remote's dark glass, with the text in the display's ink.
 final class KeyboardField: UITextField {
     var onEmptyBackspace: (() -> Void)?
+    private var appliedNight: Bool?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(white: 0.12, alpha: 1)
-        textColor = .white
-        tintColor = .white
         font = .systemFont(ofSize: 17)
-        layer.cornerRadius = 12
+        layer.cornerRadius = 16
         layer.cornerCurve = .continuous
-        leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
+        leftView = UIView(frame: CGRect(x: 0, y: 0, width: 16, height: 1))
         leftViewMode = .always
-        attributedPlaceholder = NSAttributedString(
-            string: "Typing on your Mac…",
-            attributes: [.foregroundColor: UIColor(white: 1, alpha: 0.35)]
-        )
+        rightView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
+        rightViewMode = .always
         autocapitalizationType = .none
         smartQuotesType = .no
         smartDashesType = .no
@@ -156,6 +157,22 @@ final class KeyboardField: UITextField {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func apply(_ theme: Theme) {
+        guard appliedNight != theme.night else { return }
+        appliedNight = theme.night
+        backgroundColor = UIColor(theme.glass)
+        textColor = UIColor(theme.glassText)
+        tintColor = theme.traceUIColor
+        attributedPlaceholder = NSAttributedString(
+            string: "TYPE ON YOUR MAC",
+            attributes: [
+                .foregroundColor: UIColor(theme.glassDim),
+                .font: UIFont.monospacedSystemFont(ofSize: 12, weight: .medium),
+                .kern: 1.4,
+            ]
+        )
+    }
 
     /// With nothing in the buffer, backspace should still delete on the Mac.
     override func deleteBackward() {
@@ -167,37 +184,51 @@ final class KeyboardField: UITextField {
     }
 }
 
-/// Esc, Tab, arrows, a one-shot ⌘ latch, and Done, shown above the keyboard.
+/// Esc, Tab, the arrows, a one-shot ⌘ latch, and a key to put the keyboard away, as icons above the
+/// keyboard. Each gives a light tap.
 final class AccessoryBar: UIInputView {
-    private let commandButton = UIButton(type: .system)
+    private let commandButton = UIButton(type: .custom)
+    private let tick = UIImpactFeedbackGenerator(style: .light)
 
     init(onKey: @escaping (KeyCode) -> Void, onCommand: @escaping () -> Void, onDone: @escaping () -> Void) {
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .keyboard)
         autoresizingMask = .flexibleWidth
 
-        func button(_ title: String, action: @escaping () -> Void) -> UIButton {
-            let button = title == "⌘" ? commandButton : UIButton(type: .system)
-            button.setTitle(title, for: .normal)
-            button.setTitleColor(.white, for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: 16, weight: .medium)
-            button.layer.cornerRadius = 8
-            button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        func button(_ symbol: String, _ label: String, reuse: UIButton? = nil, action: @escaping () -> Void) -> UIButton {
+            let button = reuse ?? UIButton(type: .custom)
+            var config = UIButton.Configuration.plain()
+            if symbol == "esc" {
+                // Apple's escape symbol reads as "refresh"; the key's own word is clearer.
+                var title = AttributedString("esc")
+                title.font = .systemFont(ofSize: 17, weight: .semibold)
+                config.attributedTitle = title
+            } else {
+                config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
+            }
+            config.baseForegroundColor = .white
+            config.background.cornerRadius = 10
+            button.configuration = config
+            button.accessibilityLabel = label
+            button.addAction(UIAction { [weak self] _ in
+                self?.tick.impactOccurred(intensity: 0.5)
+                action()
+            }, for: .touchUpInside)
             return button
         }
 
         let buttons = [
-            button("Esc") { onKey(.escape) },
-            button("Tab") { onKey(.tab) },
-            button("←") { onKey(.arrowLeft) },
-            button("↑") { onKey(.arrowUp) },
-            button("↓") { onKey(.arrowDown) },
-            button("→") { onKey(.arrowRight) },
-            button("⌘") { onCommand() },
-            button("Done") { onDone() },
+            button("esc", "Escape") { onKey(.escape) },
+            button("arrow.right.to.line", "Tab") { onKey(.tab) },
+            button("arrow.left", "Left arrow") { onKey(.arrowLeft) },
+            button("arrow.up", "Up arrow") { onKey(.arrowUp) },
+            button("arrow.down", "Down arrow") { onKey(.arrowDown) },
+            button("arrow.right", "Right arrow") { onKey(.arrowRight) },
+            button("command", "Command, for the next key", reuse: commandButton) { onCommand() },
+            button("keyboard.chevron.compact.down", "Done typing") { onDone() },
         ]
         let stack = UIStackView(arrangedSubviews: buttons)
         stack.distribution = .fillEqually
-        stack.spacing = 4
+        stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -206,11 +237,13 @@ final class AccessoryBar: UIInputView {
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
         ])
+        tick.prepare()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// ⌘ lights up while it's waiting for the next key.
     func setCommandLatched(_ latched: Bool) {
-        commandButton.backgroundColor = latched ? UIColor.white.withAlphaComponent(0.3) : .clear
+        commandButton.configuration?.background.backgroundColor = latched ? UIColor.white.withAlphaComponent(0.28) : .clear
     }
 }
