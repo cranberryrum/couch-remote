@@ -37,6 +37,8 @@ schemes:
         RemoteiPhone: all
     run:
       config: Debug
+      # Local test purchases (Xcode ▸ Debug ▸ StoreKit ▸ Manage Transactions).
+      storeKitConfiguration: StoreKit/CouchRemote.storekit
     archive:
       config: Release
 
@@ -52,12 +54,12 @@ targets:
       path: RemoteMac/Info.plist
       properties:
         CFBundleName: CouchRemote
-        CFBundleDisplayName: CouchRemote
+        CFBundleDisplayName: Couch Remote
         # XcodeGen otherwise writes literal 1.0 / 1; take them from the build settings below.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
-        NSLocalNetworkUsageDescription: CouchRemote listens for your iPhone on the local network.
+        NSLocalNetworkUsageDescription: Couch Remote listens for your iPhone on the local network.
         NSBonjourServices:
           - _couchremote._tcp
     settings:
@@ -79,15 +81,15 @@ targets:
       path: RemoteiPhone/Info.plist
       properties:
         CFBundleName: CouchRemote
-        CFBundleDisplayName: CouchRemote
+        CFBundleDisplayName: Couch Remote
         # XcodeGen otherwise writes literal 1.0 / 1; take them from the build settings below.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSLocalNetworkUsageDescription: CouchRemote connects to your Mac on the local network to control it.
-        NSCameraUsageDescription: CouchRemote scans the QR code on your Mac to pair with it.
+        NSLocalNetworkUsageDescription: Couch Remote connects to your Mac on the local network to control it.
+        NSCameraUsageDescription: Couch Remote scans the QR code on your Mac to pair with it.
         # Only standard system TLS; declared once so App Store Connect doesn't ask on every build.
         ITSAppUsesNonExemptEncryption: false
         NSBonjourServices:
@@ -101,8 +103,9 @@ targets:
         PRODUCT_NAME: CouchRemote
         PRODUCT_BUNDLE_IDENTIFIER: com.adityakolte.couchremote.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.3.2"
-        CURRENT_PROJECT_VERSION: "12"
+        # Build 13 is the first with the Pro trial; ProStore.firstPaidBuild must match it.
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "13"
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO

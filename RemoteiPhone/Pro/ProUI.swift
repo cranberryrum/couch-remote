@@ -1,0 +1,762 @@
+import RemoteKit
+import SwiftUI
+
+// MARK: Color
+
+extension Theme {
+    /// Pro's one color: a warm gold by day, the night palette's amber at night.
+    var pro: Color { night ? Color(red: 0.70, green: 0.45, blue: 0.18) : Color(red: 1.0, green: 0.80, blue: 0.42) }
+    var proDeep: Color { night ? Color(red: 0.50, green: 0.30, blue: 0.12) : Color(red: 1.0, green: 0.58, blue: 0.30) }
+    var proGradient: LinearGradient {
+        LinearGradient(colors: [pro, proDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    /// Gold as text: on the light Recorder shell it needs to be darker to read.
+    var proInk: Color { classic || night ? pro : Color(red: 0.70, green: 0.38, blue: 0.06) }
+    /// Text on a gold fill.
+    var onPro: Color { night ? .black : Color(red: 0.16, green: 0.10, blue: 0.02) }
+}
+
+// MARK: What Pro includes
+
+/// Every Pro feature, in the order the paywall lists them.
+enum ProFeature: String, CaseIterable, Identifiable {
+    case macs, sleepTimer, nightMode, display, videoKeys, future
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .macs: "laptopcomputer"
+        case .sleepTimer: "moon.zzz.fill"
+        case .nightMode: "moon.stars.fill"
+        case .display: "sun.max.fill"
+        case .videoKeys: "captions.bubble.fill"
+        case .future: "sparkles"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .macs: "All your Macs"
+        case .sleepTimer: "Sleep timer"
+        case .nightMode: "Night mode"
+        case .display: "Brightness and zoom"
+        case .videoKeys: "Captions and tabs"
+        case .future: "Everything new"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .macs: "Pair as many Macs as you like and switch in a tap."
+        case .sleepTimer: "Your Mac sleeps on time, even after your phone locks."
+        case .nightMode: "A dim, warm remote that won't light up the room."
+        case .display: "Dim the screen or zoom in without getting up."
+        case .videoKeys: "Turn on subtitles and hop between browser tabs."
+        case .future: "Every Pro feature added from here on is included."
+        }
+    }
+
+    /// The paywall headline when you tap this locked feature.
+    var lockedHeadline: String {
+        switch self {
+        case .macs: "All your Macs, with Pro"
+        case .sleepTimer: "Sleep timer is Pro"
+        case .nightMode: "Night mode is Pro"
+        case .display: "Brightness and zoom are Pro"
+        case .videoKeys: "Captions and tabs are Pro"
+        case .future: "Get Pro"
+        }
+    }
+
+    /// What stays free, in one line.
+    static let freeSummary = "Trackpad, keyboard, play/pause, seek and volume on one Mac."
+}
+
+// MARK: Pieces
+
+/// The small "PRO" tag next to anything that is part of Pro: a dark mono chip, like a label on the deck.
+struct ProPill: View {
+    var locked = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if locked {
+                Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold))
+            }
+            Text("PRO").font(Faces.label(9.5)).tracking(0.8)
+        }
+        .foregroundStyle(theme.classic ? theme.onPro : theme.chipText)
+        .padding(.horizontal, 7)
+        .frame(height: 18)
+        .background {
+            if theme.classic {
+                Capsule().fill(theme.proGradient)
+            } else {
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(theme.chip)
+            }
+        }
+        .accessibilityLabel(locked ? "Pro, locked" : "Pro")
+    }
+}
+
+/// The app icon, as it sits on the Pro display.
+struct ProHeroIcon: View {
+    var size: CGFloat = 84
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
+        Image("AppIconImage")
+            .resizable()
+            .scaledToFill()
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The top of every Pro screen: the app on the remote's glass display, with where you stand.
+struct ProDisplay: View {
+    var icon: CGFloat = 64
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProHeroIcon(size: icon)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(alignment: .lastTextBaseline) {
+                Text("Couch Remote")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(theme.glassText)
+                Spacer(minLength: 8)
+                Text("PRO")
+                    .font(Faces.label(11))
+                    .tracking(1.2)
+                    .foregroundStyle(theme.glassDim)
+            }
+        }
+        .padding(16)
+        .frame(height: 168)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+            shape.fill(theme.glass)
+                .overlay(
+                    shape.fill(LinearGradient(colors: [.white.opacity(theme.night ? 0.03 : 0.08), .clear],
+                                              startPoint: .topLeading, endPoint: UnitPoint(x: 0.5, y: 0.45)))
+                )
+                .overlay(shape.strokeBorder(.white.opacity(0.04), lineWidth: 1))
+        }
+    }
+}
+
+/// The paywall's display: each Pro feature, playing live on the remote's glass.
+/// It moves on by itself until you touch it; swipe or tap to step through, or pick a feature below.
+struct ProShowcase: View {
+    @Binding var page: Int
+    /// Set once someone touches it; it stops moving on by itself.
+    @Binding var held: Bool
+
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let features = ProFeature.allCases
+
+    private var feature: ProFeature { features[page] }
+    /// Night mode's page wears the night palette's amber.
+    private var ink: Color { feature == .nightMode ? Color(hex: 0xD08A3B) : theme.glassText }
+    private var dim: Color { feature == .nightMode ? Color(hex: 0x6C5537) : theme.glassDim }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(String(format: "%02d / %02d", page + 1, features.count))
+                    .font(Faces.label(10))
+                    .tracking(1)
+                    .foregroundStyle(dim)
+                    .contentTransition(.numericText())
+                Spacer(minLength: 0)
+                ForEach(features.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(i == page ? ink : dim.opacity(0.5))
+                        .frame(width: i == page ? 16 : 5, height: 3)
+                }
+            }
+
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                FeatureScene(feature: feature, tick: Int(context.date.timeIntervalSinceReferenceDate), ink: ink, dim: dim, animate: !reduceMotion)
+                    .id(page)
+                    .transition(.blurReplace)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            Text(feature.title)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(ink)
+                .id("caption-\(page)")
+                .transition(.opacity)
+        }
+        .padding(16)
+        .frame(height: 212)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+            shape.fill(feature == .nightMode ? Color(hex: 0x0C0C0D) : theme.glass)
+                .overlay(
+                    shape.fill(LinearGradient(colors: [.white.opacity(theme.night ? 0.03 : 0.08), .clear],
+                                              startPoint: .topLeading, endPoint: UnitPoint(x: 0.5, y: 0.45)))
+                )
+                .overlay(shape.strokeBorder(.white.opacity(0.04), lineWidth: 1))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .gesture(
+            DragGesture(minimumDistance: 14)
+                .onEnded { value in
+                    guard abs(value.translation.width) > 40, abs(value.translation.width) > abs(value.translation.height) else { return }
+                    step(value.translation.width < 0 ? 1 : -1)
+                }
+        )
+        .onTapGesture { step(1) }
+        .sensoryFeedback(.selection, trigger: page)
+        .animation(Motion.easeOut(0.32), value: page)
+        .task(id: page) {
+            guard !reduceMotion else { return }
+            try? await Task.sleep(for: .seconds(3.6))
+            guard !held, !Task.isCancelled else { return }
+            page = (page + 1) % features.count
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Shows the next Pro feature")
+    }
+
+    private func step(_ by: Int) {
+        held = true
+        page = (page + by + features.count) % features.count
+    }
+}
+
+/// A feature, acted out live on a display: what plays on each disc.
+struct FeatureScene: View {
+    let feature: ProFeature
+    let tick: Int
+    let ink: Color
+    let dim: Color
+    var animate = true
+
+    @Environment(\.theme) private var theme
+    private var reduceMotion: Bool { !animate }
+    private var page: Int { ProFeature.allCases.firstIndex(of: feature) ?? 0 }
+
+    var body: some View {
+        switch feature {
+        case .macs:
+            // Three Macs; the one in use moves along each second.
+            let live = tick % 3
+            HStack(spacing: 26) {
+                ForEach(Array(["laptopcomputer", "macmini", "desktopcomputer"].enumerated()), id: \.offset) { i, symbol in
+                    VStack(spacing: 10) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 34, weight: .light))
+                            .frame(height: 40, alignment: .bottom)
+                        LED(color: i == live ? theme.good : dim)
+                    }
+                    .foregroundStyle(ink)
+                    .opacity(i == live ? 1 : 0.35)
+                    .scaleEffect(i == live ? 1.06 : 1)
+                    .animation(Motion.easeOut(0.3), value: live)
+                }
+            }
+        case .sleepTimer:
+            let left = 29 * 60 + 59 - tick % 600
+            HStack(spacing: 14) {
+                Image(systemName: "moon.zzz.fill")
+                    .font(.system(size: 26, weight: .regular))
+                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                Text(String(format: "%02d:%02d", left / 60, left % 60))
+                    .font(Faces.clock(46))
+                    .contentTransition(.numericText(countsDown: true))
+                    .animation(Motion.standard, value: left)
+            }
+            .foregroundStyle(ink)
+        case .nightMode:
+            HStack(spacing: 16) {
+                Image(systemName: "moon.stars.fill")
+                    .font(.system(size: 40, weight: .light))
+                    .symbolEffect(.bounce, value: page)
+                Text("DIM · WARM").font(Faces.label(11)).tracking(1.2)
+            }
+            .foregroundStyle(ink)
+        case .display:
+            // A brightness meter that breathes up and down.
+            let level = [3, 5, 7, 9, 10, 8, 6, 4][tick % 8]
+            HStack(spacing: 14) {
+                Image(systemName: "sun.max.fill")
+                    .font(.system(size: 30, weight: .light))
+                    .rotationEffect(.degrees(Double(level) * 9))
+                HStack(spacing: 4) {
+                    ForEach(0..<10, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(i < level ? ink : dim.opacity(0.35))
+                            .frame(width: 8, height: 26)
+                    }
+                }
+                .animation(Motion.easeOut(0.4), value: level)
+            }
+            .foregroundStyle(ink)
+        case .videoKeys:
+            let lines = ["“I'll be right back.”", "“Did you hear that?”", "“Not without you.”"]
+            VStack(spacing: 14) {
+                HStack(spacing: 8) {
+                    Text("‹ TAB").font(Faces.label(10)).tracking(1)
+                    Text("CC").font(Faces.label(10)).tracking(1)
+                        .padding(.horizontal, 6).frame(height: 18)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ink.opacity(0.6), lineWidth: 1))
+                    Text("TAB ›").font(Faces.label(10)).tracking(1)
+                }
+                .foregroundStyle(dim)
+                Text(lines[(tick / 2) % lines.count])
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .contentTransition(.opacity)
+                    .animation(Motion.standard, value: tick / 2)
+            }
+        case .future:
+            Image(systemName: "sparkles")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(ink)
+                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
+        }
+    }
+}
+
+/// Where you stand with Pro, for a shelf's title line: a light and a word.
+struct ProStatusTag: View {
+    @Environment(ProStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        StatusTag(text: text, color: color)
+    }
+
+    private var text: String {
+        switch store.access {
+        case .trialNotStarted: return "7-DAY TRIAL"
+        case .trial:
+            guard let days = store.trialDaysLeft else { return "TRIAL" }
+            return days <= 1 ? "TRIAL ENDS TODAY" : "TRIAL · \(days) DAYS LEFT"
+        case .free: return "FREE PLAN"
+        case .pro(let source): return source == .earlySupporter ? "PRO · EARLY SUPPORTER" : "PRO · YOURS"
+        }
+    }
+
+    private var color: Color {
+        switch store.access {
+        case .pro: theme.good
+        case .trial: theme.pending
+        case .trialNotStarted, .free: theme.secondary.opacity(0.5)
+        }
+    }
+}
+
+/// One feature line: the symbol on a small key, a title, and a sentence.
+struct ProFeatureRow: View {
+    let feature: ProFeature
+    var compact = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: compact ? .center : .top, spacing: 14) {
+            Image(systemName: feature.symbol)
+                .font(.system(size: compact ? 14 : 16, weight: .semibold))
+                .foregroundStyle(theme.foreground)
+                .frame(width: compact ? 32 : 38, height: compact ? 32 : 38)
+                .background(KeyFace(pressed: false, radius: compact ? 9 : 11, outlined: true))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(feature.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.foreground)
+                if !compact {
+                    Text(feature.detail)
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The one button that pays or confirms: a red key on its tray (amber at night), like the remote's.
+struct ProButtonStyle: ButtonStyle {
+    /// Off when the button already sits in a titled tray (a `Shelf`).
+    var tray = true
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let key = RoundedRectangle(cornerRadius: KeyMetrics.keyRadius, style: .continuous)
+        let pressed = configuration.isPressed
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(theme.night ? Color(hex: 0x161617) : .white)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background {
+                key.fill(LinearGradient(
+                    colors: theme.night ? [Color(hex: 0xD9934A), Color(hex: 0xB8742C)] : [Color(hex: 0xEF4A3D), Color(hex: 0xD63327)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+                .overlay(key.strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center), lineWidth: 1))
+                .brightness(pressed ? -0.06 : 0)
+            }
+            .scaleEffect(pressed && !reduceMotion ? 0.98 : 1)
+            .padding(tray ? KeyMetrics.gap : 0)
+            .background(tray ? theme.line.opacity(theme.night ? 1 : 0.55) : .clear, in: RoundedRectangle(cornerRadius: KeyMetrics.trayRadius, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.5)
+            .animation(Motion.press, value: pressed)
+            .onChange(of: pressed) { _, now in if now { Haptics.keyDown() } else { Haptics.keyUp() } }
+    }
+}
+
+// MARK: Presenting Pro screens
+
+enum ProSheet: Identifiable {
+    case paywall(PaywallContext)
+    case trialStarted
+    case earlySupporter
+    case chooseFreeMac([PairedMac])
+    case debug
+    /// Debug: the Controls sheet without a connection, to review its locks.
+    case controlsPreview
+    /// Debug: the remote screen without a connection.
+    case remotePreview
+
+    var id: String {
+        switch self {
+        case .paywall(let context): "paywall.\(context.id)"
+        case .trialStarted: "trialStarted"
+        case .earlySupporter: "earlySupporter"
+        case .chooseFreeMac: "chooseFreeMac"
+        case .debug: "debug"
+        case .controlsPreview: "controlsPreview"
+        case .remotePreview: "remotePreview"
+        }
+    }
+}
+
+extension ProSheet {
+    var isDebug: Bool { if case .debug = self { true } else { false } }
+    var isPaywall: Bool { if case .paywall = self { true } else { false } }
+}
+
+enum PaywallContext: Identifiable, Equatable {
+    /// Opened from a chip or the Controls sheet.
+    case browse
+    /// Tapped something locked.
+    case locked(ProFeature)
+    /// First open after the trial ran out.
+    case trialEnded
+
+    var id: String {
+        switch self {
+        case .browse: "browse"
+        case .locked(let feature): "locked.\(feature.rawValue)"
+        case .trialEnded: "trialEnded"
+        }
+    }
+}
+
+private struct PresentProKey: EnvironmentKey {
+    static let defaultValue: @MainActor (ProSheet) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// Shows a Pro screen from the nearest presenter (the root, or the sheet you're in).
+    var presentPro: @MainActor (ProSheet) -> Void {
+        get { self[PresentProKey.self] }
+        set { self[PresentProKey.self] = newValue }
+    }
+}
+
+/// Owns one Pro sheet slot. Applied at the root and inside each sheet that has Pro controls,
+/// because a view that is already presenting a sheet can't present a second one.
+private struct ProPresenter: ViewModifier {
+    let client: RemoteClient?
+    @Environment(ProStore.self) private var store
+    @Environment(\.theme) private var theme
+    @State private var sheet: ProSheet?
+    /// What to show after the current sheet closes (the free-Mac picker after the trial-ended paywall).
+    @State private var next: ProSheet?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.presentPro) { requested in
+                if sheet == nil { sheet = requested } else { next = requested }
+            }
+            // The paywall takes the whole screen; everything else is a sheet.
+            .sheet(item: Binding(get: { sheet?.isPaywall == false ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
+                sheetView(for: item)
+            }
+            .fullScreenCover(item: Binding(get: { sheet?.isPaywall == true ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
+                sheetView(for: item)
+            }
+    }
+
+    private func showNext() {
+        if let queued = next {
+            next = nil
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                sheet = queued
+            }
+        }
+    }
+
+    private func sheetView(for item: ProSheet) -> some View {
+        // Pro screens wear the same shell as the rest of the app; only the debug panel stays classic.
+        let sheetTheme = item.isDebug ? Theme(night: theme.night, classic: true) : Theme(night: theme.night)
+        return ProSheetContent(item: item, client: client) { follow in next = follow }
+            .environment(store)
+            .environment(\.theme, sheetTheme)
+            .preferredColorScheme(sheetTheme.colorScheme)
+    }
+}
+
+extension View {
+    func proPresenter(client: RemoteClient? = nil) -> some View {
+        modifier(ProPresenter(client: client))
+    }
+}
+
+private struct ProSheetContent: View {
+    let item: ProSheet
+    let client: RemoteClient?
+    /// Queue another sheet for when this one closes.
+    let then: (ProSheet) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            switch item {
+            case .paywall(let context):
+                PaywallView(context: context) {
+                    // After the trial-ended paywall, someone with several Macs picks the free one.
+                    if context == .trialEnded, let macs = client?.pairedMacs, macs.count > 1 {
+                        then(.chooseFreeMac(macs))
+                    }
+                }
+                .presentationDetents([.large])
+            case .trialStarted:
+                TrialStartedSheet()
+                    .presentationDetents([.large])
+            case .earlySupporter:
+                EarlySupporterSheet()
+                    .presentationDetents([.medium, .large])
+            case .chooseFreeMac(let macs):
+                FreeMacPicker(macs: macs)
+                    .presentationDetents([.medium, .large])
+            case .debug:
+                DebugPanel(client: client)
+                    .presentationDetents([.large])
+            case .controlsPreview:
+                if let client {
+                    ControlsPreview(client: client)
+                        .presentationDetents([.fraction(0.78), .large])
+                }
+            case .remotePreview:
+                if let client {
+                    RemotePreview(client: client)
+                        .presentationDetents([.large])
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+        .sheetCorners()
+        .presentationBackground(theme.sheetBackground)
+    }
+}
+
+// MARK: Gating
+
+/// Free plan: dims the control and turns a tap into the paywall. During the trial and on Pro it
+/// does nothing, so the control works as usual.
+private struct ProGate: ViewModifier {
+    let feature: ProFeature
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
+
+    func body(content: Content) -> some View {
+        if store.isUnlocked {
+            content
+        } else {
+            content
+                .allowsHitTesting(false)
+                .opacity(0.42)
+                .overlay {
+                    Button {
+                        presentPro(.paywall(.locked(feature)))
+                    } label: {
+                        Color.clear.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(feature.title), part of Pro")
+                }
+        }
+    }
+}
+
+extension View {
+    func proGate(_ feature: ProFeature) -> some View {
+        modifier(ProGate(feature: feature))
+    }
+}
+
+// MARK: Status chips and cards
+
+/// "Trial · 3 days left", "Get Pro", or nothing on Pro. Tapping opens the paywall.
+struct ProStatusChip: View {
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        switch store.access {
+        case .trial:
+            chip(trialText, filled: (store.trialDaysLeft ?? 7) <= 1)
+        case .free:
+            chip("Get Pro", filled: true)
+        case .trialNotStarted, .pro:
+            EmptyView()
+        }
+    }
+
+    private var trialText: String {
+        guard let days = store.trialDaysLeft else { return "Trial" }
+        return days <= 1 ? "Trial ends today" : "Trial · \(days) days left"
+    }
+
+    private func chip(_ text: String, filled: Bool) -> some View {
+        Button {
+            presentPro(.paywall(.browse))
+        } label: {
+            HStack(spacing: 7) {
+                if filled {
+                    Image(systemName: "sparkles").font(.system(size: 10, weight: .bold))
+                } else {
+                    LED(color: theme.pending)
+                }
+                Text(text.uppercased()).font(Faces.label(10)).tracking(0.8).monospacedDigit()
+            }
+            .foregroundStyle(filled ? (theme.night ? Color(hex: 0x161617) : .white) : theme.foreground)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background {
+                if filled {
+                    Capsule().fill(theme.accent)
+                } else {
+                    KeyFace(pressed: false, radius: 15, outlined: true)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(IconButtonStyle())
+    }
+}
+
+/// The card at the top of the Controls sheet: trial countdown, upgrade, or your plan.
+struct ProCard: View {
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button {
+            presentPro(.paywall(.browse))
+        } label: {
+            HStack(spacing: 14) {
+                ProHeroIcon(size: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.foreground)
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Text(action.uppercased()).font(Faces.label(10)).tracking(0.8)
+                    Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(theme.accent)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TapStyle(radius: Radius.card, outlined: true))
+    }
+
+    private var title: String {
+        switch store.access {
+        case .trialNotStarted: "Couch Remote Pro"
+        case .trial:
+            if let days = store.trialDaysLeft, days > 1 { "Free trial · \(days) days left" } else { "Free trial ends today" }
+        case .free: "Unlock Couch Remote Pro"
+        case .pro(let source): source == .earlySupporter ? "Pro · Early supporter" : "Couch Remote Pro"
+        }
+    }
+
+    private var subtitle: String {
+        switch store.access {
+        case .trialNotStarted, .trial: "Everything is unlocked. See what stays with Pro."
+        case .free: "All of it, once, for a small price."
+        case .pro(.earlySupporter): "Thanks for being here early. Pro is yours."
+        case .pro: "Every feature, unlocked. Thank you."
+        }
+    }
+
+    private var action: String {
+        switch store.access {
+        case .free: "Get Pro"
+        case .pro: "Details"
+        case .trialNotStarted, .trial: "See Pro"
+        }
+    }
+}
+
+/// The remote screen with no Mac connected, to review the layout in the simulator.
+private struct RemotePreview: View {
+    let client: RemoteClient
+    @AppStorage("nightMode") private var night = false
+    @State private var idle = IdleManager()
+    @State private var home = HomePull()
+
+    var body: some View {
+        RemoteScreen(client: client, idle: idle, night: $night, home: home)
+            .padding(.top, 20)
+            .environment(\.theme, Theme(night: night))
+            .background(Theme(night: night).background)
+            .preferredColorScheme(Theme(night: night).colorScheme)
+    }
+}
+
+/// The Controls sheet as it looks on the remote, with its own night-mode binding.
+private struct ControlsPreview: View {
+    let client: RemoteClient
+    @AppStorage("nightMode") private var night = false
+
+    var body: some View {
+        ControlsSheet(client: client, night: $night)
+            .environment(\.theme, Theme(night: night))
+            .background(Theme(night: night).sheetBackground)
+            .preferredColorScheme(Theme(night: night).colorScheme)
+    }
+}

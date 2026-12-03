@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>CouchRemote</string>
+	<string>Couch Remote</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -38,9 +38,9 @@
 		<string>_couchremote._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>CouchRemote scans the QR code on your Mac to pair with it.</string>
+	<string>Couch Remote scans the QR code on your Mac to pair with it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>CouchRemote connects to your Mac on the local network to control it.</string>
+	<string>Couch Remote connects to your Mac on the local network to control it.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
