@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>CouchRemote</string>
+	<string>Couch Remote</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -27,6 +27,6 @@
 		<string>_couchremote._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>CouchRemote listens for your iPhone on the local network.</string>
+	<string>Couch Remote listens for your iPhone on the local network.</string>
 </dict>
 </plist>
