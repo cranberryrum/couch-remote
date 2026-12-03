@@ -1,0 +1,67 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:868px;height:570px;overflow:hidden;background:#1a1220}
+*{box-sizing:border-box}
+.bg{position:absolute;inset:0;
+  background:
+    radial-gradient(48% 70% at 18% 20%, rgba(255,176,102,.55) 0%, transparent 70%),
+    radial-gradient(40% 60% at 88% 78%, rgba(120,110,255,.45) 0%, transparent 70%),
+    radial-gradient(60% 80% at 70% 10%, rgba(214,104,148,.45) 0%, transparent 70%),
+    linear-gradient(160deg,#3a2242 0%,#26193a 45%,#151024 100%);}
+.blob{position:absolute;border-radius:50%;filter:blur(2px);background:rgba(255,214,170,.12)}
+.grain{position:absolute;inset:0;opacity:.22;mix-blend-mode:overlay}
+.phone{position:absolute;left:50%;top:44px;width:372px;height:640px;margin-left:-186px;border-radius:64px;padding:9px;
+  background:linear-gradient(135deg,#a3a3a8 0%,#4b4b50 28%,#232326 62%,#86868b 100%);
+  box-shadow:0 40px 80px -20px rgba(0,0,0,.7),0 0 0 1px rgba(0,0,0,.5)}
+.phone::before,.phone::after{content:"";position:absolute;width:5px;border-radius:3px;background:#55555a}
+.phone::before{left:-4px;top:150px;height:56px;box-shadow:0 74px 0 #55555a}
+.phone::after{right:-4px;top:200px;height:90px}
+.in{position:relative;height:100%;border-radius:56px;background:#000;padding:9px}
+.scr{height:100%;border-radius:48px;overflow:hidden;background:linear-gradient(180deg,#18181b,#0c0c0e);padding:0 18px;
+  font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;color:#fff}
+.island{position:absolute;top:22px;left:50%;transform:translateX(-50%);width:118px;height:34px;border-radius:20px;background:#000}
+.status{height:56px;display:flex;align-items:center;justify-content:space-between;padding:6px 18px 0}
+.status b{font-size:17px;font-weight:600}
+.sig{display:flex;gap:6px;align-items:center}
+.bars{display:flex;gap:2px;align-items:flex-end}
+.bars i{width:3.5px;border-radius:1px;background:#fff}
+.batt{width:26px;height:13px;border-radius:4px;border:1.5px solid rgba(255,255,255,.5);padding:1.5px}
+.batt span{display:block;height:100%;width:80%;background:#fff;border-radius:1.5px}
+.head{margin-top:18px;display:flex;align-items:center;justify-content:space-between;padding:0 4px}
+.mac{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:600;letter-spacing:-.3px}
+.dot{width:9px;height:9px;border-radius:50%;background:#34c759;box-shadow:0 0 10px #34c759}
+.gear{width:34px;height:34px;border-radius:50%;background:#222226;display:grid;place-items:center}
+.gear i{width:14px;height:14px;border-radius:50%;border:2px solid #9a9a9f}
+.pad{position:relative;margin-top:16px;height:520px;border-radius:30px;
+  background:radial-gradient(120% 70% at 50% 0%,#27272c 0%,#1a1a1e 70%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.hint{position:absolute;top:22px;width:100%;text-align:center;font-size:13px;color:rgba(255,255,255,.28);letter-spacing:.2px}
+.trail{position:absolute;inset:0}
+.touch{position:absolute;left:196px;top:150px;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.9) 0%,rgba(255,255,255,.4) 50%,rgba(255,255,255,0) 72%)}
+.cursor{position:absolute;left:660px;top:118px;width:46px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45))}
+.fade{position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(180deg,rgba(21,16,36,0),rgba(21,16,36,.55));
+  backdrop-filter:blur(6px);-webkit-mask:linear-gradient(180deg,transparent,#000 70%);mask:linear-gradient(180deg,transparent,#000 70%)}
+</style></head><body>
+<div class="bg"></div>
+<div class="blob" style="left:96px;top:300px;width:90px;height:90px"></div>
+<div class="blob" style="left:700px;top:330px;width:60px;height:60px;background:rgba(170,160,255,.12)"></div>
+<div class="blob" style="left:150px;top:90px;width:36px;height:36px;background:rgba(255,220,180,.18)"></div>
+<svg class="grain" width="868" height="570"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+
+<div class="phone"><div class="in">
+  <div class="scr">
+    <div class="status"><b>9:41</b><span class="sig"><span class="bars"><i style="height:5px"></i><i style="height:7px"></i><i style="height:9px"></i><i style="height:11px"></i></span><span class="batt"><span></span></span></span></div>
+    <div class="head"><span class="mac"><span class="dot"></span>MacBook Pro</span><span class="gear"><i></i></span></div>
+    <div class="pad">
+      <div class="hint">trackpad</div>
+      <svg class="trail" viewBox="0 0 318 520"><path d="M70 300 C 110 250, 140 190, 178 150" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="10" stroke-linecap="round"/></svg>
+      <div class="touch"></div>
+    </div>
+  </div>
+  <div class="island"></div>
+</div></div>
+
+<svg class="cursor" viewBox="0 0 12 18"><path d="M1 1v14l3.6-3.4L7 17l2.4-1-2.3-5.2H12z" fill="#000" stroke="#fff" stroke-width="1.1" stroke-linejoin="round"/></svg>
+<div class="fade"></div>
+</body></html>

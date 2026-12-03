@@ -2,11 +2,11 @@
 
 _Last updated: 12 November 2026_
 
-CouchRemote is an iPhone app and a Mac menu-bar app that let you control your own Mac from your own iPhone. It is built so that nobody, including its developer, receives your data.
+Couch Remote is an iPhone app and a Mac menu-bar app that let you control your own Mac from your own iPhone. It is built so that nobody, including its developer, receives your data.
 
 ## What we collect
 
-Nothing. CouchRemote has no accounts, no servers, no analytics, no advertising and no tracking. The developer cannot see what you do in the app.
+Nothing. Couch Remote has no accounts, no servers, no analytics, no advertising and no tracking. The developer cannot see what you do in the app.
 
 ## What the apps do with your data
 
@@ -19,11 +19,11 @@ Nothing. CouchRemote has no accounts, no servers, no analytics, no advertising a
 
 ## Third parties
 
-CouchRemote uses no third-party code, SDKs or services, and shares nothing with anyone.
+Couch Remote uses no third-party code, SDKs or services, and shares nothing with anyone.
 
 ## Children
 
-CouchRemote does not collect personal information from anyone, including children.
+Couch Remote does not collect personal information from anyone, including children.
 
 ## Deleting your data
 

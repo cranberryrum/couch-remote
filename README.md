@@ -1,28 +1,28 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="CouchRemote app icon">
+  <img src="docs/icon.png" width="128" height="128" alt="Couch Remote app icon">
 </p>
 
-<h1 align="center">CouchRemote</h1>
+<h1 align="center">Couch Remote</h1>
 
 <p align="center"><b>Turn your iPhone into a trackpad, keyboard and media remote for your Mac, over Wi-Fi.</b></p>
 
 <p align="center">
   <a href="https://github.com/cranberryrum/couch-remote/releases/latest/download/CouchRemote.dmg">
-    <img src="https://img.shields.io/badge/Download%20for%20Mac-CouchRemote.dmg-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Download CouchRemote for Mac (DMG)" height="40">
+    <img src="https://img.shields.io/badge/Download%20for%20Mac-CouchRemote.dmg-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Download Couch Remote for Mac (DMG)" height="40">
   </a>
   &nbsp;
-  <a href="https://apps.apple.com/app/couch-cursor/id6828748924">
-    <img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download Couch Cursor on the App Store" height="40">
+  <a href="https://apps.apple.com/app/couch-remote/id6828748924">
+    <img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download Couch Remote on the App Store" height="40">
   </a>
 </p>
 
 <p align="center">Free · notarized · macOS 14 or later<br>
 Open the DMG, drag <b>CouchRemote</b> to Applications, then pair your iPhone from its menu-bar icon.<br>
-You also need the iPhone app, <a href="https://apps.apple.com/app/couch-cursor/id6828748924">Couch Cursor on the App Store</a> (free, iOS 17 or later), or <a href="https://github.com/cranberryrum/couch-remote#run-it-development">build it from source</a>.</p>
+You also need the iPhone app, <a href="https://apps.apple.com/app/couch-remote/id6828748924">Couch Remote on the App Store</a> (free, iOS 17 or later), or <a href="https://github.com/cranberryrum/couch-remote#run-it-development">build it from source</a>.</p>
 
 ## About
 
-CouchRemote exists for one situation: the laptop is across the room (or closed, driving an external
+Couch Remote exists for one situation: the laptop is across the room (or closed, driving an external
 monitor), you're in bed or on the couch watching YouTube or Netflix in a browser, and you don't want to
 get up to pause, skip, fix the volume, or type a search. It's two small native apps:
 
@@ -62,8 +62,7 @@ tests, including real TLS handshakes (right key, wrong key, unknown identity, pl
 project is generated from `project.yml` with XcodeGen, and `scripts/release-mac.sh` produces a notarized,
 stapled DMG for the Mac app.
 
-**Scope.** This is a personal project, built for one person's couch. The iPhone app is on the App Store (as
-Couch Cursor) and the Mac app is distributed as a notarized DMG outside the App Store, because it needs the Accessibility
+**Scope.** This is a personal project, built for one person's couch. The iPhone app is on the App Store and the Mac app is distributed as a notarized DMG outside the App Store, because it needs the Accessibility
 permission and can't be sandboxed. It is not affiliated with or endorsed by Apple. Expect rough edges, and
 read the code before running it on a machine you care about; the security model above is the part I'd
 review first.

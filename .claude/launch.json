@@ -1,0 +1,53 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "framer-variants",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4191",
+        "--directory",
+        "docs/framer"
+      ],
+      "port": 4191
+    },
+    {
+      "name": "framer-component",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4192",
+        "--directory",
+        "/private/tmp/claude-501/-Users-apple--claude-spares-spare-sJ7JOp/665ec5c3-e993-4136-b629-dc814f9b50ab/scratchpad/framer-test"
+      ],
+      "port": 4192
+    },
+    {
+      "name": "remote-proto",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4193",
+        "--directory",
+        "/private/tmp/claude-501/-Users-apple--claude-spares-spare-lhLn1I/227f5717-0d2d-40d5-b742-acfc1697922e/scratchpad/merged"
+      ],
+      "port": 4193
+    },
+    {
+      "name": "dock-proto",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4194",
+        "--directory",
+        "/private/tmp/claude-501/-Users-apple-Desktop-couch-remote/227f5717-0d2d-40d5-b742-acfc1697922e/scratchpad/dock"
+      ],
+      "port": 4194
+    }
+  ]
+}
