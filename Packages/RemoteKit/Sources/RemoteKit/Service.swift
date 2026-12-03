@@ -12,6 +12,11 @@ public enum Service {
     /// TXT-record key carrying the Mac app's version ("0.3.3"). Mac apps up to 0.3.2 don't send it,
     /// which is how the phone recognizes one that can't yet tell you about updates.
     public static let txtAppVersion = "av"
+    /// TXT-record key: "1" once the Mac app has the Accessibility permission, "0" until then. Lets a
+    /// phone that isn't paired yet show how far setup has got. Mac apps up to 0.3.2 don't send it.
+    public static let txtAccessibility = "ax"
+    /// TXT-record key: "1" while the Mac is showing a pairing code.
+    public static let txtPairing = "pc"
 
     /// TCP settings for the control channel: Nagle off so small motion packets leave
     /// immediately, keepalive so a vanished phone is noticed within ~11 s.

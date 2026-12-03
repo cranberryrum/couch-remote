@@ -48,6 +48,7 @@ final class AppModel {
         Task {
             while !Task.isCancelled {
                 accessibilityGranted = AccessibilityPermission.isTrusted
+                server.setAccessibilityGranted(accessibilityGranted)
                 server.tick()
                 if sleepTimer.consumeIfExpired() { server.sleepSystemNow() }
                 try? await Task.sleep(for: .seconds(1))

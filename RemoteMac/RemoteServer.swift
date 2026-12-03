@@ -74,6 +74,16 @@ final class RemoteServer {
 
     private var macName: String { Host.current().localizedName ?? "Mac" }
 
+    /// Advertised so a phone that isn't paired yet can tell whether setup on this Mac is done.
+    private var accessibilityGranted = AccessibilityPermission.isTrusted
+
+    /// Called by the app when the Accessibility permission is granted or taken away.
+    func setAccessibilityGranted(_ granted: Bool) {
+        guard granted != accessibilityGranted else { return }
+        accessibilityGranted = granted
+        refreshListener() // re-advertise with the new TXT record; connections are unaffected
+    }
+
     // MARK: Control (menu / app)
 
     func start() {
@@ -167,6 +177,8 @@ final class RemoteServer {
                     (Service.txtMacID, pairing.macID.uuidString),
                     (Service.txtVersion, String(Message.protocolVersion)),
                     (Service.txtAppVersion, UpdateChecker.current?.description ?? "0"),
+                    (Service.txtAccessibility, accessibilityGranted ? "1" : "0"),
+                    (Service.txtPairing, pairing.pending != nil ? "1" : "0"),
                 ])
             )
             // All Network callbacks are delivered on the main queue (`start(queue: .main)`).
@@ -371,7 +383,7 @@ final class RemoteServer {
         active = session
         connectedPhone = phone
         notice = nil
-        keepAwake.acquire(reason: "CouchRemote phone connected")
+        keepAwake.acquire(reason: "Couch Remote phone connected")
         session.send(.welcome(protocolVersion: Message.protocolVersion, macID: pairing.macID, name: macName))
         pushStatus()
         log.info("Phone connected")
