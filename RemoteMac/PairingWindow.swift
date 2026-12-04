@@ -37,7 +37,7 @@ struct PairingView: View {
     var body: some View {
         let pairing = model.pairing
         let state: PairingContent.State = if let pending = pairing.pending {
-            .code(url: pending.invite.url.absoluteString, expiresAt: pending.expiresAt)
+            .code(url: pending.invite.url.absoluteString, digits: model.server.pairingCode, expiresAt: pending.expiresAt)
         } else if let name = pairing.lastPairedPhoneName {
             .paired(name)
         } else {
@@ -53,7 +53,8 @@ struct PairingView: View {
 /// The pairing window's look, apart from the model (so it can be previewed and snapshotted).
 struct PairingContent: View {
     enum State {
-        case code(url: String, expiresAt: Date)
+        /// `digits` is the 6-digit fallback code, or nil once too many wrong codes locked it.
+        case code(url: String, digits: String?, expiresAt: Date)
         case paired(String)
         case expired
     }
@@ -65,7 +66,7 @@ struct PairingContent: View {
 
     var body: some View {
         Themed { Inner(state: state, newCode: newCode, cancel: cancel, close: close) }
-            .frame(width: 400, height: 580)
+            .frame(width: 400, height: 660)
     }
 
     private struct Inner: View {
@@ -78,7 +79,7 @@ struct PairingContent: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 18) {
                 switch state {
-                case .code(let url, let expiresAt): code(url, expiresAt)
+                case .code(let url, let digits, let expiresAt): code(url, digits, expiresAt)
                 case .paired(let name): paired(name)
                 case .expired: expired
                 }
@@ -90,9 +91,9 @@ struct PairingContent: View {
 
         // MARK: Showing the code
 
-        private func code(_ url: String, _ expiresAt: Date) -> some View {
+        private func code(_ url: String, _ digits: String?, _ expiresAt: Date) -> some View {
             Group {
-                GlassDisplay(height: 330) {
+                GlassDisplay(height: 300) {
                     VStack(spacing: 0) {
                         HStack(spacing: 7) {
                             MacLED(color: theme.good, blinking: true)
@@ -110,7 +111,7 @@ struct PairingContent: View {
                             Image(nsImage: image)
                                 .interpolation(.none)
                                 .resizable()
-                                .frame(width: 210, height: 210)
+                                .frame(width: 196, height: 196)
                                 .padding(12)
                                 .background(Color(hex: 0xF4F4F1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 .accessibilityLabel("Pairing code")
@@ -130,6 +131,10 @@ struct PairingContent: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 4)
+
+                MacShelf("No camera? Type this code instead") {
+                    TypedCode(digits: digits)
+                }
 
                 Spacer(minLength: 0)
 
@@ -234,5 +239,39 @@ struct PairingContent: View {
                 }
             }
         }
+    }
+}
+
+/// The fallback code, set like keys: "123 456". Changes with a soft cross-fade when a wrong
+/// attempt retires it, so the change is noticed without being alarming.
+private struct TypedCode: View {
+    let digits: String?
+    @Environment(\.macTheme) private var theme
+
+    var body: some View {
+        Group {
+            if let digits {
+                Text(digits.prefix(3) + " " + digits.suffix(3))
+                    .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                    .tracking(3)
+                    .foregroundStyle(theme.foreground)
+                    .contentTransition(.opacity)
+                    .textSelection(.enabled)
+                    .accessibilityLabel("Pairing code \(digits.map(String.init).joined(separator: " "))")
+            } else {
+                Text("Too many wrong codes. Cancel and pair again for a new one.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .padding(.horizontal, 12)
+        .background(
+            LinearGradient(colors: [theme.keyTop, theme.keyBottom], startPoint: .top, endPoint: .bottom),
+            in: RoundedRectangle(cornerRadius: MacMetrics.keyRadius, style: .continuous)
+        )
+        .animation(.easeOut(duration: 0.2), value: digits)
     }
 }

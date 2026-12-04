@@ -125,6 +125,9 @@ public enum Message: Sendable, Equatable {
     /// `timestamp` is opaque to the Mac; it is echoed back unchanged in `pong`.
     case ping(timestamp: UInt64)
     case pong(timestamp: UInt64)
+    /// Pairing by 6-digit code (see `CodePairing.swift`). Only on a connection made with
+    /// `PairingCode.credential`, never after `hello`.
+    case codePairing(CodePairingMessage)
 }
 
 extension Message {

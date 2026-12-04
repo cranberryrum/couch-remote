@@ -42,6 +42,8 @@ final class AppModel {
         if let path = ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_PAIRING_URL_FILE"] {
             let invite = server.beginPairing()
             try? invite.url.absoluteString.write(toFile: path, atomically: true, encoding: .utf8)
+            // The 6-digit fallback code goes next to it, for testing pairing by code.
+            try? (server.pairingCode ?? "").write(toFile: path + ".code", atomically: true, encoding: .utf8)
         }
         #endif
 
@@ -50,6 +52,11 @@ final class AppModel {
                 accessibilityGranted = AccessibilityPermission.isTrusted
                 server.setAccessibilityGranted(accessibilityGranted)
                 server.tick()
+                #if DEBUG
+                if let path = ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_PAIRING_URL_FILE"] {
+                    try? (server.pairingCode ?? "").write(toFile: path + ".code", atomically: true, encoding: .utf8)
+                }
+                #endif
                 if sleepTimer.consumeIfExpired() { server.sleepSystemNow() }
                 try? await Task.sleep(for: .seconds(1))
             }

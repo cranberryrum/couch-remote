@@ -68,6 +68,8 @@ final class RemoteClient {
     }
 
     func mac(_ id: UUID) -> PairedMac? { pairedMacs.first { $0.macID == id } }
+    /// Where a Mac (paired or not) was last seen on Bonjour.
+    func endpoint(for id: UUID) -> NWEndpoint? { endpoints[id] }
     func isOnline(_ id: UUID) -> Bool { onlineMacIDs.contains(id) }
 
     /// Seconds left on the Mac's sleep timer, counting down locally between the Mac's updates.
@@ -284,7 +286,8 @@ final class RemoteClient {
                     id: id,
                     name: name,
                     accessibility: record[Service.txtAccessibility].map { $0 == "1" },
-                    showingCode: record[Service.txtPairing] == "1"
+                    showingCode: record[Service.txtPairing] == "1",
+                    supportsCode: record[Service.txtCodePairing] == "1"
                 )
             }
             let rank = result.interfaces.contains { $0.type == .wifi || $0.type == .wiredEthernet } ? 0 : 1
@@ -558,6 +561,8 @@ struct NearbyMac: Identifiable, Equatable {
     let accessibility: Bool?
     /// The Mac is showing a pairing code right now.
     let showingCode: Bool
+    /// The Mac app can pair by typed 6-digit code (Mac apps up to 0.3.3 can't).
+    var supportsCode = true
 
     /// Setup on the Mac is done as far as the phone can tell.
     var isReady: Bool { accessibility != false }

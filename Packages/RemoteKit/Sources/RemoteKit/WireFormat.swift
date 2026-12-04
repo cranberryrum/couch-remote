@@ -19,6 +19,13 @@ import Foundation
 ///     text       0x0B  utf8 (rest)
 ///     sleepTimer 0x0C  u16 minutes (0 = cancel)
 ///     disconnect 0x0D  u8 reason
+///     codePairing 0x0E u8 kind, then:
+///                        0 start   65-byte public key
+///                        1 key     65-byte public key
+///                        2 commit  u8 round, 32-byte commitment
+///                        3 reveal  u8 round, 16-byte nonce
+///                        4 invite  sealed box (rest)
+///                        5 failed  u8 reason
 ///
 /// `hello` and `welcome` start with the protocol version so a mismatch can be reported
 /// even when the rest of the layout has changed.
@@ -58,6 +65,11 @@ private enum Tag: UInt8 {
     case text = 0x0B
     case sleepTimer = 0x0C
     case disconnect = 0x0D
+    case codePairing = 0x0E
+}
+
+private enum CodePairingKind: UInt8 {
+    case start = 0, key = 1, commit = 2, reveal = 3, invite = 4, failed = 5
 }
 
 private enum StatusKey: UInt8 {
@@ -142,6 +154,30 @@ extension Message {
         case .pong(let timestamp):
             w.u8(Tag.pong.rawValue)
             w.u64(timestamp)
+        case .codePairing(let message):
+            w.u8(Tag.codePairing.rawValue)
+            switch message {
+            case .start(let publicKey):
+                w.u8(CodePairingKind.start.rawValue)
+                w.append(publicKey)
+            case .key(let publicKey):
+                w.u8(CodePairingKind.key.rawValue)
+                w.append(publicKey)
+            case .commit(let round, let value):
+                w.u8(CodePairingKind.commit.rawValue)
+                w.u8(round)
+                w.append(value)
+            case .reveal(let round, let nonce):
+                w.u8(CodePairingKind.reveal.rawValue)
+                w.u8(round)
+                w.append(nonce)
+            case .invite(let sealed):
+                w.u8(CodePairingKind.invite.rawValue)
+                w.append(sealed)
+            case .failed(let reason):
+                w.u8(CodePairingKind.failed.rawValue)
+                w.u8(reason.rawValue)
+            }
         }
         return w.bytes
     }
@@ -218,6 +254,15 @@ extension Message {
             self = try .ping(timestamp: r.u64())
         case .pong:
             self = try .pong(timestamp: r.u64())
+        case .codePairing:
+            switch try r.value(CodePairingKind.self) {
+            case .start: self = try .codePairing(.start(publicKey: r.bytes(PairingCode.publicKeyLength)))
+            case .key: self = try .codePairing(.key(publicKey: r.bytes(PairingCode.publicKeyLength)))
+            case .commit: self = try .codePairing(.commit(round: r.u8(), value: r.bytes(PairingCode.commitmentLength)))
+            case .reveal: self = try .codePairing(.reveal(round: r.u8(), nonce: r.bytes(PairingCode.nonceLength)))
+            case .invite: self = .codePairing(.invite(sealed: r.rest()))
+            case .failed: self = .codePairing(.failed(CodePairingFailure(rawValue: try r.u8()) ?? .unknown))
+            }
         }
         guard r.isAtEnd else { throw .trailingBytes }
     }

@@ -10,6 +10,8 @@ struct SetupView: View {
     let client: RemoteClient
     let getMacApp: () -> Void
     let scan: () -> Void
+    /// Pair by typing the 6-digit code instead of scanning.
+    let enterCode: () -> Void
 
     @Environment(\.theme) private var theme
     @State private var showHelp = false
@@ -74,15 +76,16 @@ struct SetupView: View {
                 }
                 .animation(Motion.standard, value: stage.isReady)
 
-                Button("Not finding it?") { showHelp = true }
+                Button(stage.isReady ? "No camera? Enter code" : "Not finding it?") {
+                    if stage.isReady { enterCode() } else { showHelp = true }
+                }
                     .font(Faces.label(10.5))
                     .tracking(1)
                     .textCase(.uppercase)
                     .foregroundStyle(theme.secondary)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .buttonStyle(IconButtonStyle())
-                    .opacity(stage.isReady ? 0 : 1)
-                    .disabled(stage.isReady)
+                    .contentTransition(.opacity)
             }
         }
         .animation(Motion.standard, value: stage)

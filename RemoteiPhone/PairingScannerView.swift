@@ -2,13 +2,20 @@ import AVFoundation
 import SwiftUI
 import VisionKit
 
-/// Scans the QR code the Mac shows. `onCode` returns true once it accepted a valid pairing code.
+/// Scans the QR code the Mac shows, or takes the 6-digit code under it for a phone that can't
+/// scan. `onCode` returns true once it accepted a valid QR payload.
 struct PairingScannerView: View {
+    let client: RemoteClient
+    var startWithCode = false
     let onCode: (String) -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var cameraAllowed: Bool?
     @State private var rejected = false
+    @State private var typing: Bool?
+
+    /// Typing when asked to, or when this phone can't scan at all.
+    private var useCode: Bool { typing ?? (startWithCode || !DataScannerViewController.isSupported) }
 
     var body: some View {
         NavigationStack {
@@ -16,19 +23,31 @@ struct PairingScannerView: View {
                 Color.black.ignoresSafeArea()
                 content
             }
-            .navigationTitle("Scan Mac's code")
+            .navigationTitle(useCode ? "Enter Mac's code" : "Scan Mac's code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if useCode, DataScannerViewController.isSupported, cameraAllowed != false {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Scan") { typing = false }
+                    }
+                }
             }
-            .task { cameraAllowed = await AVCaptureDevice.requestAccess(for: .video) }
+            .task(id: useCode) {
+                // Only ask for the camera when it's actually about to be used.
+                guard !useCode else { return }
+                cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
+                if cameraAllowed == false { typing = true }
+            }
         }
         .preferredColorScheme(.dark)
     }
 
     @ViewBuilder
     private var content: some View {
-        if !DataScannerViewController.isSupported {
+        if useCode {
+            CodeEntryView(client: client, cameraOff: cameraAllowed == false) { dismiss() }
+        } else if !DataScannerViewController.isSupported {
             message("Scanning isn't available on this device.\nScan the code with the Camera app instead: it opens Couch Remote.")
         } else if cameraAllowed == false {
             VStack(spacing: 14) {
@@ -44,11 +63,20 @@ struct PairingScannerView: View {
                     if !onCode(code) { rejected = true }
                 }
                 .ignoresSafeArea()
-                Text(rejected ? "That isn't a Couch Remote code." : "On your Mac: menu bar › Pair New iPhone…")
-                    .font(.footnote.weight(.medium))
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(.black.opacity(0.7), in: Capsule())
-                    .padding(.bottom, 32)
+                VStack(spacing: 10) {
+                    Text(rejected ? "That isn't a Couch Remote code." : "On your Mac: menu bar › Pair iPhone")
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.black.opacity(0.7), in: Capsule())
+                    Button { typing = true } label: {
+                        Label("Enter code instead", systemImage: "number")
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(.white.opacity(0.16), in: Capsule())
+                    }
+                    .foregroundStyle(.white)
+                }
+                .padding(.bottom, 32)
             }
         }
     }

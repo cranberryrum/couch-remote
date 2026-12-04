@@ -17,6 +17,11 @@ final class RemoteServer {
     private(set) var connectedPhone: PairedPhone?
     /// A short-lived message for the menu, e.g. a version mismatch.
     private(set) var notice: String?
+    /// The 6-digit code shown under the QR for a phone that can't scan it. A fresh one after every
+    /// attempt that doesn't succeed; nil when no code is on offer.
+    private(set) var pairingCode: String?
+    /// Too many wrong codes in a row: codes are off until pairing is started again.
+    private(set) var pairingCodeLocked = false
 
     var isClientConnected: Bool { connectedPhone != nil }
 
@@ -27,6 +32,9 @@ final class RemoteServer {
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var active: Session?
     @ObservationIgnored private var unauthenticated: [ObjectIdentifier: Session] = [:]
+    /// The one connection currently entering a code, if any.
+    @ObservationIgnored private weak var codeSession: Session?
+    @ObservationIgnored private var codeFailures = 0
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private let injector = InputInjector()
@@ -36,12 +44,16 @@ final class RemoteServer {
     private static let acceptingKey = "acceptConnections"
     private static let maxUnauthenticated = 4
     private static let helloTimeout: Duration = .seconds(5)
+    /// A whole code exchange is 22 short round trips; this is generous even on slow Wi-Fi.
+    private static let codeTimeout: Duration = .seconds(20)
 
     private final class Session {
         let connection: NWConnection
         var decoder = FrameDecoder()
         var phone: PairedPhone?
         var helloTimeout: Task<Void, Never>?
+        var codePairing: CodePairingResponder?
+        var codePaired = false
 
         init(_ connection: NWConnection) { self.connection = connection }
 
@@ -118,12 +130,16 @@ final class RemoteServer {
     func beginPairing() -> PairingInvite {
         if !isAccepting { setAccepting(true) }
         let invite = pairing.beginPairing(macName: macName)
+        pairingCode = PairingCode.random()
+        pairingCodeLocked = false
+        codeFailures = 0
         refreshListener() // the new key must be in the listener's PSK list
         return invite
     }
 
     func cancelPairing() {
         pairing.cancelPending()
+        pairingCode = nil
         refreshListener()
     }
 
@@ -150,7 +166,10 @@ final class RemoteServer {
 
     /// Called once a second by the app.
     func tick() {
-        if pairing.expirePending() { refreshListener() }
+        if pairing.expirePending() {
+            pairingCode = nil
+            refreshListener()
+        }
         ticks += 1
         if sleepTimer.endDate != nil, ticks % 5 == 0 { pushStatus() }
     }
@@ -166,7 +185,7 @@ final class RemoteServer {
 
     private func startListener() {
         guard isAccepting, listener == nil else { return }
-        let parameters = SecureTransport.serverParameters(credentials: pairing.credentials())
+        let parameters = SecureTransport.serverParameters(credentials: listenerCredentials())
         do {
             let listener = try NWListener(using: parameters)
             listener.service = NWListener.Service(
@@ -179,6 +198,7 @@ final class RemoteServer {
                     (Service.txtAppVersion, UpdateChecker.current?.description ?? "0"),
                     (Service.txtAccessibility, accessibilityGranted ? "1" : "0"),
                     (Service.txtPairing, pairing.pending != nil ? "1" : "0"),
+                    (Service.txtCodePairing, "1"),
                 ])
             )
             // All Network callbacks are delivered on the main queue (`start(queue: .main)`).
@@ -197,6 +217,13 @@ final class RemoteServer {
             log.error("Could not create listener: \(error.localizedDescription)")
             scheduleRestart()
         }
+    }
+
+    /// Every paired phone, the open invite, and the public code-exchange key while a code is on offer.
+    private func listenerCredentials() -> [PairingCredential] {
+        var credentials = pairing.credentials()
+        if pairing.pending != nil, pairingCode != nil { credentials.append(PairingCode.credential) }
+        return credentials
     }
 
     private func stopListener() {
@@ -279,6 +306,12 @@ final class RemoteServer {
     }
 
     private func end(_ session: Session) {
+        // A code attempt that started and didn't succeed has used up its code.
+        if session.codePairing != nil, !session.codePaired {
+            session.codePairing = nil
+            codeAttemptFailed()
+        }
+        if session === codeSession { codeSession = nil }
         session.helloTimeout?.cancel()
         unauthenticated[ObjectIdentifier(session)] = nil
         session.connection.cancel()
@@ -326,7 +359,11 @@ final class RemoteServer {
     private func handle(_ message: Message, from session: Session) {
         // Until `hello` is verified, nothing else is accepted.
         guard session.phone != nil else {
-            guard case .hello(let version, let deviceID, let pairingID, let name, let proof) = message else {
+            if case .codePairing(let codeMessage) = message {
+                handleCode(codeMessage, from: session)
+                return
+            }
+            guard session.codePairing == nil, case .hello(let version, let deviceID, let pairingID, let name, let proof) = message else {
                 end(session)
                 return
             }
@@ -341,7 +378,7 @@ final class RemoteServer {
         case .sleepTimer(let minutes):
             if minutes == 0 { sleepTimer.cancel() } else { sleepTimer.start(minutes: Int(minutes)) }
             pushStatus()
-        case .hello, .welcome, .macStatus, .disconnect, .pong:
+        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing:
             break
         default:
             injector.handle(message)
@@ -358,16 +395,78 @@ final class RemoteServer {
             return
         }
 
-        let idsBefore = Set(pairing.credentials().map(\.pairingID))
+        let idsBefore = Set(listenerCredentials().map(\.pairingID))
         switch pairing.authenticate(pairingID: pairingID, deviceID: deviceID, name: name, proof: proof) {
         case .rejected:
             log.error("Rejected hello: proof did not verify")
             unauthenticated[ObjectIdentifier(session)] = nil
             session.sendAndClose(.disconnect(.unauthorized))
         case .accepted(let phone, _):
+            if pairing.pending == nil { pairingCode = nil } // the invite was used: the code goes with it
             activate(session, as: phone)
             // A re-pair from the same phone can retire its older key.
-            if Set(pairing.credentials().map(\.pairingID)) != idsBefore { refreshListener() }
+            if Set(listenerCredentials().map(\.pairingID)) != idsBefore { refreshListener() }
+        }
+    }
+
+    // MARK: Pairing by code
+
+    private func handleCode(_ message: CodePairingMessage, from session: Session) {
+        if session.codePairing == nil {
+            guard case .start = message else { return end(session) }
+            if pairingCodeLocked { return refuseCode(session, .lockedOut) }
+            guard let code = pairingCode, let pending = pairing.pending else { return refuseCode(session, .notPairing) }
+            if let other = codeSession, other !== session, isLive(other) { return refuseCode(session, .busy) }
+            session.codePairing = CodePairingResponder(code: code, invite: pending.invite)
+            codeSession = session
+            session.helloTimeout?.cancel()
+            session.helloTimeout = Task { [weak self, weak session] in
+                try? await Task.sleep(for: Self.codeTimeout)
+                guard !Task.isCancelled, let self, let session, !session.codePaired else { return }
+                self.end(session)
+            }
+        }
+        guard var responder = session.codePairing else { return end(session) }
+        let step = responder.receive(message)
+        session.codePairing = responder
+        switch step {
+        case .reply(let messages):
+            for m in messages { session.send(.codePairing(m)) }
+        case .paired(let messages):
+            // The phone now has the invite and connects again with it, like after scanning.
+            session.codePaired = true
+            for m in messages.dropLast() { session.send(.codePairing(m)) }
+            if let last = messages.last { session.sendAndClose(.codePairing(last)) }
+            unauthenticated[ObjectIdentifier(session)] = nil
+            codeSession = nil
+            pairingCode = nil
+            refreshListener() // no more code attempts; the QR invite stays open until it's used
+        case .wrongCode, .protocolError:
+            log.info("Pairing code attempt failed")
+            session.codePairing = nil
+            codeSession = nil
+            unauthenticated[ObjectIdentifier(session)] = nil
+            session.sendAndClose(.codePairing(.failed(.wrongCode)))
+            codeAttemptFailed()
+        }
+    }
+
+    private func refuseCode(_ session: Session, _ reason: CodePairingFailure) {
+        unauthenticated[ObjectIdentifier(session)] = nil
+        session.helloTimeout?.cancel()
+        session.sendAndClose(.codePairing(.failed(reason)))
+    }
+
+    /// Retires the code: a fresh one, or none after too many failures in a row.
+    private func codeAttemptFailed() {
+        guard pairing.pending != nil, pairingCode != nil else { return }
+        codeFailures += 1
+        if codeFailures >= PairingCode.maxFailures {
+            pairingCode = nil
+            pairingCodeLocked = true
+            refreshListener()
+        } else {
+            pairingCode = PairingCode.random()
         }
     }
 

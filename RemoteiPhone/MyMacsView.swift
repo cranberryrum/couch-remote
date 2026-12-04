@@ -13,6 +13,7 @@ struct MyMacsView: View {
     @Environment(ProStore.self) private var store
     @Environment(\.presentPro) private var presentPro
     @State private var showScanner = false
+    @State private var scannerStartsWithCode = false
     #if DEBUG
     // Test hooks: COUCHREMOTE_DEBUG_OPEN_ABOUT=1 / COUCHREMOTE_DEBUG_OPEN_GET_MAC=1 opens the sheet at launch (simulator screenshots).
     @State private var showAbout = ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_OPEN_ABOUT"] != nil
@@ -104,7 +105,13 @@ struct MyMacsView: View {
 
             if client.pairedMacs.isEmpty {
                 // Nothing paired yet: the setup, with its own keys.
-                SetupView(client: client, getMacApp: { showGetMac = true }, scan: { showScanner = true })
+                SetupView(client: client, getMacApp: { showGetMac = true }, scan: {
+                    scannerStartsWithCode = false
+                    showScanner = true
+                }, enterCode: {
+                    scannerStartsWithCode = true
+                    showScanner = true
+                })
             } else {
                 macList
 
@@ -115,6 +122,7 @@ struct MyMacsView: View {
                             if pairingNeedsPro {
                                 presentPro(.paywall(.locked(.macs)))
                             } else {
+                                scannerStartsWithCode = false
                                 showScanner = true
                             }
                         }
@@ -129,7 +137,7 @@ struct MyMacsView: View {
         .getMacAppSheet(isPresented: $showGetMac, theme: theme)
         .aboutSheet(isPresented: $showAbout, theme: theme)
         .sheet(isPresented: $showScanner) {
-            PairingScannerView { code in
+            PairingScannerView(client: client, startWithCode: scannerStartsWithCode) { code in
                 guard let url = URL(string: code), PairingInvite(url: url) != nil else { return false }
                 client.handle(url: url)
                 showScanner = false

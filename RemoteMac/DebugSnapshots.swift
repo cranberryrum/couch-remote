@@ -31,7 +31,7 @@ enum DebugSnapshots {
         let screens: [(String, AnyView)] = [
             ("1-welcome-accessibility", AnyView(OnboardingContent(granted: false, openSettings: none, pair: none, close: none))),
             ("2-welcome-pair", AnyView(OnboardingContent(granted: true, openSettings: none, pair: none, close: none))),
-            ("3-pairing-code", AnyView(PairingContent(state: .code(url: "couchremote://pair?v=1&id=7B9EA867-C069-4254-91A0-64BB7325DF09&k=demo-key-not-real&n=MacBook", expiresAt: .now.addingTimeInterval(287)), newCode: none, cancel: none, close: none))),
+            ("3-pairing-code", AnyView(PairingContent(state: .code(url: "couchremote://pair?v=1&id=7B9EA867-C069-4254-91A0-64BB7325DF09&k=demo-key-not-real&n=MacBook", digits: "042917", expiresAt: .now.addingTimeInterval(287)), newCode: none, cancel: none, close: none))),
             ("4-pairing-done", AnyView(PairingContent(state: .paired("Aditya’s iPhone"), newCode: none, cancel: none, close: none))),
             ("5-pairing-expired", AnyView(PairingContent(state: .expired, newCode: none, cancel: none, close: none))),
             ("6-menu-ready", AnyView(MenuPanelContent(state: base, actions: actions))),

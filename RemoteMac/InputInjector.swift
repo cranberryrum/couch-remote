@@ -33,7 +33,7 @@ final class InputInjector {
             postKey(key, modifiers: modifiers)
         case .text(let text):
             type(text)
-        case .hello, .welcome, .sleepTimer, .macStatus, .disconnect, .ping, .pong:
+        case .hello, .welcome, .sleepTimer, .macStatus, .disconnect, .ping, .pong, .codePairing:
             break // handled by the transport
         }
     }

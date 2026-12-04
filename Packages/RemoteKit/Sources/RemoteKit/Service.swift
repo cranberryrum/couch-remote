@@ -17,6 +17,8 @@ public enum Service {
     public static let txtAccessibility = "ax"
     /// TXT-record key: "1" while the Mac is showing a pairing code.
     public static let txtPairing = "pc"
+    /// TXT-record key: "1" when the Mac app can pair by 6-digit code. Mac apps up to 0.3.3 don't send it.
+    public static let txtCodePairing = "cp"
 
     /// TCP settings for the control channel: Nagle off so small motion packets leave
     /// immediately, keepalive so a vanished phone is noticed within ~11 s.
