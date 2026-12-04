@@ -51,7 +51,7 @@ get up to pause, skip, fix the volume, or type a search. It's two small native a
 
 **Security.** A remote that can type on your computer must not be open to the whole Wi-Fi network, and
 laptops join café and office networks. So every connection is TLS 1.2 with a per-phone pre-shared key
-(no plaintext fallback), keys are created by scanning a short-lived QR code and stored in the Keychain on
+(no plaintext fallback), keys are created by scanning a short-lived QR code (or typing a one-time 6-digit code) and stored in the Keychain on
 both sides, and the Mac only lets a phone take over after it proves which pairing it is. Details are in
 [How pairing and security work](#how-pairing-and-security-work).
 
@@ -89,10 +89,17 @@ RemoteiPhone ──TLS-PSK over TCP (Bonjour _couchremote._tcp)──▶ RemoteM
 - **Transport:** TLS 1.2 with a pre-shared key (`TLS_PSK_WITH_AES_128_GCM_SHA256`). There is no plaintext
   fallback: a peer without a valid key fails the handshake. Session resumption and TLS false-start are
   disabled, so every connection proves its key in a full handshake.
-- **Pairing:** on the Mac, menu → **Pair New iPhone…** shows a QR code for 5 minutes:
+- **Pairing:** on the Mac, menu → **Pair iPhone** shows a QR code for 5 minutes:
   `couchremote://pair?mac=<macID>&name=<name>&id=<pairingID>&key=<32 random bytes, base64url>`.
   Scan it in the app (**Pair another Mac**) or with the system Camera (it opens the app).
   The `pairingID` is the PSK identity; the key is the PSK.
+- **Pairing by code (no camera):** the same window shows a 6-digit code. The phone connects with a fixed,
+  public TLS key (framing only), does an ephemeral P-256 key agreement with the Mac, then proves it holds
+  the same code one bit at a time over 20 commit/reveal rounds (Bluetooth's passkey-entry scheme), so a
+  device in the middle gets one blind 1-in-2^20 guess. The Mac then sends the ordinary invite above,
+  sealed with AES-GCM under a key derived from the agreement and the whole transcript. A code is good for
+  one attempt: any attempt that starts and doesn't succeed retires it, and five in a row turn codes off
+  until pairing is started again. Logic and tests: `CodePairing.swift`.
 - **Two-step trust:** after TLS, the phone's first message `hello` carries its protocol version, a stable
   device ID, its pairing ID and an HMAC proof under the pairing key. Only then does the Mac make it the
   active session, so a failed or half-open connection can never kick out the phone you're using.
@@ -121,7 +128,7 @@ code signature.
 2. **iPhone:** scheme **RemoteiPhone**, destination your iPhone (not "My Mac"). Developer Mode must be on
    (Settings → Privacy & Security), and trust your developer profile on first launch (Settings → General →
    VPN & Device Management). Allow the **Local Network** prompt, and **Camera** when you first scan.
-3. **Pair:** Mac menu → **Pair New iPhone…**, then in the app tap **Pair another Mac** and scan. The phone
+3. **Pair:** Mac menu → **Pair iPhone**, then in the app tap **Pair another Mac** and scan. The phone
    connects once right after pairing (that first connection is what completes the pairing on the Mac).
 
 ## Using it
@@ -135,7 +142,7 @@ code signature.
   ("Reconnecting…") then returns to My Macs. If you leave the app while connected, it reconnects to that
   same Mac when you come back; if you had disconnected, it stays disconnected.
 - **Mac menu:** connected phone + **Disconnect**, **Accept connections** toggle (off = stop listening, stop
-  advertising, and drop the current phone), **Pair New iPhone…**, **Paired iPhones** (Forget), sleep timer
+  advertising, and drop the current phone), **Pair iPhone**, **Paired iPhones** (Forget), sleep timer
   status with Cancel, **Launch at login**, Accessibility status/button, Quit.
 
 | Gesture | Action |
@@ -192,7 +199,7 @@ release; the unversioned one keeps the README's download button and the phone ap
 1. Open the DMG, drag **CouchRemote** into **Applications**, launch it from there.
 2. Grant **Accessibility** when prompted (System Settings → Privacy & Security → Accessibility).
    Allow **Local Network** if macOS asks. Turn on **Launch at login** in the menu.
-3. Menu → **Pair New iPhone…** and scan the code from the iPhone app (**Pair another Mac**).
+3. Menu → **Pair iPhone** and scan the code from the iPhone app (**Pair another Mac**).
    Your iPhone can hold several Macs (work and personal); pick which to control on **My Macs**.
 
 ### Reset

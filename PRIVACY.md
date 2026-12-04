@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 12 November 2026_
+_Last updated: 4 December 2026_
 
 Couch Remote is an iPhone app and a Mac menu-bar app that let you control your own Mac from your own iPhone. It is built so that nobody, including its developer, receives your data.
 
@@ -11,8 +11,9 @@ Nothing. Couch Remote has no accounts, no servers, no analytics, no advertising 
 ## What the apps do with your data
 
 - **Local network.** The iPhone and Mac apps talk directly to each other over your Wi-Fi network. Cursor movements, key presses and the text you type are sent only to your paired Mac. They are encrypted with a key that only your iPhone and Mac share, and they never pass through any server.
-- **Pairing key.** When you pair, a random key is generated on your Mac and passed to your iPhone through the QR code. Each device keeps it in its own Keychain. It never leaves your devices except through that QR code.
+- **Pairing key.** When you pair, a random key is generated on your Mac and passed to your iPhone through the QR code, or, if you pair by typing a 6-digit code, sent to your iPhone over your Wi-Fi in encrypted form that only your iPhone can open. Each device keeps it in its own Keychain. It never leaves your two devices.
 - **Camera.** The iPhone camera is used only to scan the pairing QR code. Nothing is recorded or stored.
+- **Couch Remote Pro and the free trial.** Pro is bought through Apple's App Store. Apple handles the payment; the developer receives no personal or payment details, only Apple's usual anonymous sales reports. The app asks the App Store whether this Apple ID owns Pro and which version it first downloaded (people who used Couch Remote before Pro existed keep Pro for free). The start date of the 7-day trial is stored only on your iPhone.
 - **On-device settings.** The iPhone app stores the names of your paired Macs and a few preferences (such as night mode) on the device. The Mac app stores the names of paired iPhones and its own settings on the Mac.
 - **Update check (Mac app only).** Once a day the Mac app asks GitHub, where it is published, for the version number of the latest release, so it can tell you when a newer one exists. The request contains nothing about you or your Mac; like any web request, GitHub sees the IP address it comes from. Nothing is downloaded or installed by itself, and you can turn this off with "Check for updates" in the menu. The iPhone app makes no such request.
 - **Mac permissions.** The Mac app asks for Accessibility access so it can move the pointer and press keys on your behalf. It uses this only to carry out the commands you send from your paired iPhone.

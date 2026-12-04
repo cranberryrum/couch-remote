@@ -37,10 +37,10 @@ No spaces after commas. No words already in the name or subtitle (remote, keyboa
 mouse, media, keys, couch). No other companies' brands: Netflix and YouTube are trademarks, and
 Guideline 2.3.7 can get a build rejected for them.
 
-## Promotional text (170 max): 145
+## Promotional text (170 max): 152
 
 ```
-Pause, skip and turn it up without leaving the couch. Your iPhone becomes a remote, keyboard and trackpad for your Mac. Free, no account, no ads.
+Pause, skip and turn it up without leaving the couch. Your iPhone becomes a remote, keyboard and trackpad for your Mac. No account, no ads, no tracking.
 ```
 
 ## Description
@@ -52,38 +52,57 @@ WHAT YOU CAN DO
 • Move the cursor, tap to click, double-tap, right-click and drag
 • Scroll with two fingers, with natural momentum
 • Pinch to zoom the page
+• Swipe with three fingers for Mission Control, App Exposé and switching desktops
 • Play/pause, skip and volume from one row of buttons
-• Brightness, fullscreen, mute, captions and tab switching in the Controls sheet
+• Fullscreen, mute and Escape in the Controls sheet
 • Type on your Mac with your iPhone's keyboard, including dictation, Esc, Tab, arrows and ⌘
-• A sleep timer that puts your Mac to sleep for you
-• Night mode, and the phone is still allowed to auto-lock
+
+COUCH REMOTE PRO
+Try everything free for 7 days. Then unlock Pro once, for good: no subscription.
+• All your Macs: pair as many as you like and switch in a tap
+• Sleep timer: your Mac sleeps on time, even after your phone locks
+• Night mode: a dim, warm remote that won't light up the room
+• Brightness and zoom
+• Captions and tab switching
+Without Pro, the remote, trackpad and keyboard keep working on one Mac.
 
 PRIVATE BY DESIGN
-Pair once by scanning a QR code on your Mac. After that your iPhone and Mac talk directly over your own Wi-Fi, encrypted with a key only the two of them share. No accounts, no servers, no ads, no tracking.
-
-MULTIPLE MACS
-Pair as many Macs as you like and switch between them in the app.
+Pair once by scanning a QR code on your Mac, or by typing a 6-digit code if you can't use the camera. After that your iPhone and Mac talk directly over your own Wi-Fi, encrypted with a key only the two of them share. No accounts, no servers, no ads, no tracking.
 
 SET UP IN A MINUTE
 Couch Remote works with its small free companion app on your Mac:
 1. On your Mac, download it from github.com/cranberryrum/couch-remote (macOS 14 or later).
 2. Open it and allow Accessibility access, so it can move the pointer and press keys.
-3. Choose "Pair New iPhone…" from its menu-bar icon, then scan the code with this app.
+3. Choose "Pair iPhone" from its menu-bar icon, then scan the code with this app or type the code under it.
 Your iPhone and Mac need to be on the same Wi-Fi network.
-
-Free and open source.
 ```
 
-The first line is the hook, because only about three lines show before "more". The iPhone app and the
-Mac app now share one name, so setup never makes people think they have the wrong app.
+The first line is the hook, because only about three lines show before "more". Pro is spelled out
+in its own section with "no subscription" up front: one-time prices convert better when people
+don't have to hunt for the catch. Desktop switching and the code pairing need Mac app 0.3.3 or later.
 
-## What's New (next version)
+## What's New (0.4.0)
 
 ```
-• Couch Cursor is now Couch Remote: same app, a name that matches the Mac app
-• Rate or share Couch Remote from the About screen
-• Small fixes and polish
+• Couch Remote Pro: try everything free for 7 days, then unlock it once for good. No subscription.
+• Already using Couch Remote? Pro is yours, free, as a thank-you.
+• New setup screen that shows how far along your Mac is
+• No camera? Pair by typing a 6-digit code from your Mac
+• Three-finger swipes for Mission Control, App Exposé and switching desktops
+• A fresh look throughout
 ```
+
+## In-app purchase (App Store Connect → Monetization → In-App Purchases)
+
+- Type: Non-Consumable
+- Reference name: Couch Remote Pro
+- Product ID: `com.adityakolte.couchremote.ios.pro.lifetime` (must match exactly)
+- Price: $3.99 (Tier 4) in every territory
+- Display name: `Couch Remote Pro`
+- Description (55 max): `Every Pro feature, yours for good. No subscription.`
+- Review screenshot: the paywall
+- Review note: "The 7-day trial starts on the first connection to a Mac and is local to the device. No account or server. Pro is a one-time unlock."
+- Family Sharing: your call. Recommended on: it costs little and reads as generous
 
 ## In App Store Connect (no build needed)
 
