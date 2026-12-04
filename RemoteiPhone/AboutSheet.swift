@@ -6,6 +6,7 @@ struct AboutSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
+    @State private var showRequest = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -49,6 +50,11 @@ struct AboutSheet: View {
                     ShareLink(item: Creator.iPhoneAppStore) {
                         row("square.and.arrow.up", "Share the app", "")
                     }
+                    RowDivider()
+                    Button { showRequest = true } label: {
+                        row("lightbulb", "Request a feature", "", chevron: true)
+                    }
+                    .buttonStyle(.plain)
                     }
                 }
                 .reveal(shown, order: 3, reduceMotion: reduceMotion)
@@ -64,6 +70,15 @@ struct AboutSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(theme.sheetBackground)
+        .sheet(isPresented: $showRequest) {
+            FeatureRequestView()
+                .environment(\.theme, theme)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .sheetCorners()
+                .presentationBackground(theme.sheetBackground)
+                .preferredColorScheme(theme.colorScheme)
+        }
         .task {
             // Let the sheet's own slide-in start first, then bring the content in behind it.
             try? await Task.sleep(for: .milliseconds(50))
@@ -96,7 +111,8 @@ struct AboutSheet: View {
         }
     }
 
-    private func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    /// `chevron`: opens a page in the app rather than a link out.
+    private func row(_ symbol: String, _ title: String, _ detail: String, chevron: Bool = false) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .frame(width: 24)
@@ -104,7 +120,7 @@ struct AboutSheet: View {
             Spacer(minLength: 8)
             Text(detail)
                 .foregroundStyle(theme.secondary)
-            Image(systemName: "arrow.up.right")
+            Image(systemName: chevron ? "chevron.right" : "arrow.up.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(theme.secondary)
         }
