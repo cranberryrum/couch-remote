@@ -16,17 +16,20 @@ struct PaywallView: View {
     @Environment(ProStore.self) private var store
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.presentPro) private var presentPro
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let selected: Plan = .lifetime
     @State private var shown = false
     @State private var restoring = false
+    /// Keeps the offer on screen while the paywall slides away after a purchase.
+    @State private var justBought = false
     /// The feature playing on the display.
     @State private var page = 0
     @State private var held = false
 
     var body: some View {
         Group {
-            if case .pro(let source) = store.access {
+            if case .pro(let source) = store.access, !justBought {
                 owned(source)
             } else {
                 offer
@@ -193,8 +196,17 @@ struct PaywallView: View {
                 } content: {
                     Button {
                         Task {
+                            // Set first: the purchase unlocks Pro before it returns, and the
+                            // "owned" page mustn't flash up behind the closing paywall.
+                            justBought = true
                             if await store.purchase(selected) {
                                 UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                // The paywall steps aside for a thank-you sheet (queued, so it
+                                // rises once the paywall has gone).
+                                presentPro(.purchased)
+                                dismiss()
+                            } else {
+                                justBought = false
                             }
                         }
                     } label: {

@@ -99,7 +99,9 @@ final class ProStore {
     private(set) var isTestBuild: Bool
 
     var access: Access {
-        if let debugOwned { return .pro(debugOwned) }
+        // Only in test builds: the setting is stored, so a tester who later installs the App Store
+        // version would otherwise keep a pretend purchase.
+        if isTestBuild, let debugOwned { return .pro(debugOwned) }
         if isEarlySupporter { return .pro(.earlySupporter) }
         if purchased.contains(.lifetime) { return .pro(.lifetime) }
         guard let trialStartedAt else { return .trialNotStarted }

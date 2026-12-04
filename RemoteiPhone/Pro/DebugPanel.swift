@@ -71,6 +71,7 @@ private struct DebugContent: View {
                     Button("Paywall: tapped a locked feature") { presentPro(.paywall(.locked(.sleepTimer))) }
                     Button("Paywall: trial ended") { presentPro(.paywall(.trialEnded)) }
                     Button("Trial started") { presentPro(.trialStarted) }
+                    Button("Bought Pro") { presentPro(.purchased) }
                     Button("Early supporter thank-you") { presentPro(.earlySupporter) }
                     Button("Pick your free Mac") { presentPro(.chooseFreeMac(macsForPicker)) }
                     Button("Remote screen (no Mac needed)") { presentPro(.remotePreview) }

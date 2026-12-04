@@ -74,6 +74,64 @@ struct TrialStartedSheet: View {
     }
 }
 
+/// The bottom sheet right after a purchase: it worked, it's for good, and thanks.
+struct PurchasedSheet: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Shelf(title: "Your plan", innerRadius: Radius.card) {
+                StatusTag(text: "PRO · YOURS", color: theme.good)
+            } content: {
+                ProDisplay(icon: 56)
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(theme.good))
+                            .padding(14)
+                            // Lands a beat after the sheet, with a small settle.
+                            .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+                            .opacity(shown ? 1 : 0)
+                            .animation(.spring(duration: 0.4, bounce: 0.25).delay(0.15), value: shown)
+                            .accessibilityHidden(true)
+                    }
+            }
+            .reveal(shown, order: 0, reduceMotion: reduceMotion)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Pro is yours")
+                    .font(.title2.bold())
+                    .foregroundStyle(theme.foreground)
+                Text("Every Pro feature is unlocked for good, on this iPhone and any other signed in to your Apple ID. Thank you for supporting Couch Remote.")
+                    .font(.subheadline)
+                    .foregroundStyle(theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 4)
+            .reveal(shown, order: 1, reduceMotion: reduceMotion)
+
+            Spacer(minLength: 8)
+            Button("Done") { dismiss() }
+                .buttonStyle(ProButtonStyle())
+                .reveal(shown, order: 2, reduceMotion: reduceMotion)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.sheetBackground)
+        .task {
+            try? await Task.sleep(for: .milliseconds(60))
+            shown = true
+        }
+    }
+}
+
 /// Shown once to people who installed the app while it was free.
 struct EarlySupporterSheet: View {
     @Environment(\.theme) private var theme

@@ -430,6 +430,8 @@ struct ProButtonStyle: ButtonStyle {
 enum ProSheet: Identifiable {
     case paywall(PaywallContext)
     case trialStarted
+    /// Right after buying Pro.
+    case purchased
     case earlySupporter
     case chooseFreeMac([PairedMac])
     case debug
@@ -442,6 +444,7 @@ enum ProSheet: Identifiable {
         switch self {
         case .paywall(let context): "paywall.\(context.id)"
         case .trialStarted: "trialStarted"
+        case .purchased: "purchased"
         case .earlySupporter: "earlySupporter"
         case .chooseFreeMac: "chooseFreeMac"
         case .debug: "debug"
@@ -556,6 +559,9 @@ private struct ProSheetContent: View {
             case .trialStarted:
                 TrialStartedSheet()
                     .presentationDetents([.large])
+            case .purchased:
+                PurchasedSheet()
+                    .presentationDetents([.medium, .large])
             case .earlySupporter:
                 EarlySupporterSheet()
                     .presentationDetents([.medium, .large])
