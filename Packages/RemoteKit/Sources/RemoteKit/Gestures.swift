@@ -63,3 +63,49 @@ public struct TwoFingerClassifier: Sendable {
         return intent
     }
 }
+
+/// Turns three fingers moving together into one swipe, like a Mac trackpad: up, down, left or
+/// right. It fires once, when the fingers' midpoint has travelled `distance` points mostly along
+/// one axis, and then stays quiet until the fingers lift. A wobbly diagonal never fires.
+public struct ThreeFingerSwipe: Sendable {
+    public enum Direction: Equatable, Sendable {
+        case up, down, left, right
+    }
+
+    public private(set) var fired: Direction?
+
+    private let startX: Double
+    private let startY: Double
+    private let distance: Double
+    private let axisBias: Double
+
+    /// - Parameters:
+    ///   - distance: how far (points) the midpoint must travel before the swipe counts.
+    ///   - axisBias: the main axis must beat the other by this multiple, so diagonals don't fire.
+    public init(startX: Double, startY: Double, distance: Double, axisBias: Double = 1.5) {
+        precondition(distance > 0, "distance must be positive")
+        self.startX = startX
+        self.startY = startY
+        self.distance = distance
+        self.axisBias = axisBias
+    }
+
+    /// Feeds the current midpoint (screen coordinates, y grows downward). Returns a direction the
+    /// first time the swipe is recognised and nil every other time.
+    public mutating func update(centroidX: Double, centroidY: Double) -> Direction? {
+        guard fired == nil else { return nil }
+        let dx = centroidX - startX, dy = centroidY - startY
+        let ax = abs(dx), ay = abs(dy)
+        guard max(ax, ay) >= distance else { return nil }
+        let direction: Direction
+        if ax >= ay * axisBias {
+            direction = dx > 0 ? .right : .left
+        } else if ay >= ax * axisBias {
+            direction = dy > 0 ? .down : .up
+        } else {
+            return nil
+        }
+        fired = direction
+        return direction
+    }
+}

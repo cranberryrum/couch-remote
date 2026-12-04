@@ -148,7 +148,9 @@ final class TouchTraceView: UIView {
 /// - A quick still 1-finger touch is a left click; repeated taps escalate the click count.
 /// - Tap, then touch down again quickly and move: a drag (button held until lift-off).
 /// - Two fingers moving apart / together: pinch, which zooms the page (⌘= / ⌘-) a step at a time.
-/// - 3+ fingers are ignored.
+/// - 3 fingers swipe like a Mac trackpad: up is Mission Control, down is App Exposé, and
+///   left / right move between desktops and full-screen apps. One action per swipe.
+/// - 4+ fingers are ignored.
 final class TrackpadUIView: UIView {
     var send: (Message) -> Void = { _ in }
     let trace = TouchTraceView()
@@ -158,6 +160,7 @@ final class TrackpadUIView: UIView {
         case pointer
         case scroll
         case pinch
+        case swipe
         case spent // gesture finished (or unsupported); ignore until every finger lifts
     }
 
@@ -195,6 +198,10 @@ final class TrackpadUIView: UIView {
     private var pinchSteps = StepAccumulator(stepSize: Double(Tuning.pinchStepDistance))
     private var pinchLastSpread: CGFloat = 0
     private let selectionHaptic = UISelectionFeedbackGenerator()
+
+    // Three-finger swipe (Mission Control, App Exposé, desktops).
+    private var swipe: ThreeFingerSwipe?
+    private let swipeHaptic = UIImpactFeedbackGenerator(style: .medium)
 
     // Glide ticks: a faint haptic every `Tuning.glideTickDistance` points a finger travels.
     private var glideTravel: CGFloat = 0
@@ -280,6 +287,18 @@ final class TrackpadUIView: UIView {
                     selectionHaptic.prepare()
                 }
             }
+        case 3 where !isDragging && [.pointer, .scroll, .pinch].contains(mode):
+            // Fingers rarely land together, so a third finger can turn a fresh two-finger touch
+            // into a swipe. Anything the first two already started is wrapped up first.
+            if mode == .scroll { endScroll(at: touches.first?.timestamp ?? 0) }
+            heldBackScroll = .zero
+            heldBackPointer = .zero
+            pendingMove = .zero
+            classifier = nil
+            let c = centroid()
+            swipe = ThreeFingerSwipe(startX: Double(c.x), startY: Double(c.y), distance: Double(Tuning.swipeDistance))
+            swipeHaptic.prepare()
+            mode = .swipe
         default:
             endDragIfNeeded()
             if mode == .scroll { endScroll(at: touches.first?.timestamp ?? 0) }
@@ -361,6 +380,12 @@ final class TrackpadUIView: UIView {
         case .pinch:
             guard touchStarts.count == 2 else { return }
             updatePinch()
+        case .swipe:
+            guard touchStarts.count == 3, var swipe else { return }
+            let c = centroid()
+            let direction = swipe.update(centroidX: Double(c.x), centroidY: Double(c.y))
+            self.swipe = swipe
+            if let direction { perform(direction) }
         case .idle, .spent:
             break
         }
@@ -386,6 +411,10 @@ final class TrackpadUIView: UIView {
             mode = .spent
         }
         if mode == .pinch && touchStarts.count < 2 {
+            mode = .spent
+        }
+        if mode == .swipe && touchStarts.count < 3 {
+            swipe = nil
             mode = .spent
         }
         if touchStarts.isEmpty {
@@ -446,6 +475,21 @@ final class TrackpadUIView: UIView {
             send(.key(steps > 0 ? .equal : .minus, modifiers: .command))
         }
         selectionHaptic.selectionChanged()
+    }
+
+    // MARK: Three-finger swipe
+
+    /// The same shortcuts macOS gives the trackpad swipes. Fingers moving left bring in the
+    /// desktop on the right, as on a Mac trackpad.
+    private func perform(_ direction: ThreeFingerSwipe.Direction) {
+        let key: KeyCode = switch direction {
+        case .up: .arrowUp
+        case .down: .arrowDown
+        case .left: .arrowRight
+        case .right: .arrowLeft
+        }
+        send(.key(key, modifiers: .control))
+        swipeHaptic.impactOccurred()
     }
 
     // MARK: Pointer

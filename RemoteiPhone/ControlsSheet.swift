@@ -49,7 +49,21 @@ struct ControlsSheet: View {
                     }
                 }
 
-                section("Display", pro: true, footnote: "Brightness works on the Mac's built-in or an Apple display. You can also pinch on the trackpad to zoom.") {
+                section("Trackpad gestures") {
+                    Card {
+                        GestureRow(symbol: "cursorarrow.click.2", title: "Right click", hint: "Tap with 2 fingers")
+                        RowDivider()
+                        GestureRow(symbol: "plus.magnifyingglass", title: "Zoom the page", hint: "Pinch")
+                        RowDivider()
+                        GestureRow(symbol: "rectangle.3.group", title: "Mission Control", hint: "3 fingers up")
+                        RowDivider()
+                        GestureRow(symbol: "macwindow.on.rectangle", title: "App windows", hint: "3 fingers down")
+                        RowDivider()
+                        GestureRow(symbol: "arrow.left.and.right", title: "Switch desktops", hint: "3 fingers sideways")
+                    }
+                }
+
+                section("Display", pro: true, footnote: "Brightness works on the Mac's built-in or an Apple display.") {
                     Card {
                         StepRow(symbol: "sun.max", title: "Brightness") {
                             StepButton(symbol: "minus", label: "Brightness down") { client.send(.media(.brightnessDown)) }
@@ -408,5 +422,30 @@ private struct DebugRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(IconButtonStyle())
+    }
+}
+
+/// One line of the gesture cheat sheet: what it does on the left, how to do it on the right.
+private struct GestureRow: View {
+    let symbol: String
+    let title: String
+    let hint: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .frame(width: 24)
+            Text(title)
+            Spacer(minLength: 8)
+            Text(hint)
+                .font(.subheadline)
+                .foregroundStyle(theme.secondary)
+        }
+        .font(.body)
+        .foregroundStyle(theme.foreground)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 52)
+        .accessibilityElement(children: .combine)
     }
 }

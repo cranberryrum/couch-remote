@@ -186,7 +186,12 @@ final class InputInjector {
     private func postKey(_ key: KeyCode, modifiers: KeyModifiers) {
         let virtualKey = Self.virtualKey(for: key)
         // Set flags explicitly so a modifier physically held on the Mac can't leak in.
-        let flags = Self.flags(for: modifiers)
+        var flags = Self.flags(for: modifiers)
+        // A real keyboard's arrow keys carry these two flags, and macOS only honours ⌃← / ⌃→ /
+        // ⌃↑ / ⌃↓ (switch desktop, Mission Control, App Exposé) when they're present.
+        if [.arrowLeft, .arrowRight, .arrowUp, .arrowDown].contains(key) {
+            flags.insert([.maskSecondaryFn, .maskNumericPad])
+        }
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: down) else { continue }
             event.flags = flags

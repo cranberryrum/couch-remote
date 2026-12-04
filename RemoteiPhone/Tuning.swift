@@ -31,6 +31,11 @@ enum Tuning {
     /// multiple of how far their midpoint travels. Raise it if scrolls are misread as pinches.
     static let pinchBias: CGFloat = 1.6
 
+    // MARK: Three-finger swipe
+
+    /// How far (points) three fingers travel together before the swipe fires.
+    static let swipeDistance: CGFloat = 40
+
     // MARK: Hold-to-repeat buttons (seek, volume, brightness, zoom)
 
     /// Hold this long before a pressed button starts repeating.

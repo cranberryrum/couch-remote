@@ -94,3 +94,37 @@ import Testing
         #expect(pinch.update(distance: 120, centroidX: 200, centroidY: 400) == .pinch)
     }
 }
+
+@Suite struct ThreeFingerSwipeTests {
+    private func swipe() -> ThreeFingerSwipe {
+        ThreeFingerSwipe(startX: 200, startY: 300, distance: 40)
+    }
+
+    @Test func shortMovesDoNothing() {
+        var s = swipe()
+        #expect(s.update(centroidX: 200, centroidY: 270) == nil)
+        #expect(s.fired == nil)
+    }
+
+    @Test func eachDirectionIsRecognised() {
+        var up = swipe(), down = swipe(), left = swipe(), right = swipe()
+        #expect(up.update(centroidX: 205, centroidY: 250) == .up)
+        #expect(down.update(centroidX: 195, centroidY: 350) == .down)
+        #expect(left.update(centroidX: 150, centroidY: 304) == .left)
+        #expect(right.update(centroidX: 250, centroidY: 296) == .right)
+    }
+
+    @Test func diagonalsDontFire() {
+        var s = swipe()
+        #expect(s.update(centroidX: 245, centroidY: 255) == nil)
+        #expect(s.fired == nil)
+    }
+
+    @Test func itFiresOnlyOnce() {
+        var s = swipe()
+        #expect(s.update(centroidX: 200, centroidY: 250) == .up)
+        #expect(s.update(centroidX: 200, centroidY: 150) == nil)
+        #expect(s.update(centroidX: 300, centroidY: 300) == nil)
+        #expect(s.fired == .up)
+    }
+}
