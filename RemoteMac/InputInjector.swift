@@ -33,8 +33,9 @@ final class InputInjector {
             postKey(key, modifiers: modifiers)
         case .text(let text):
             type(text)
-        case .hello, .welcome, .sleepTimer, .macStatus, .disconnect, .ping, .pong, .codePairing:
-            break // handled by the transport
+        case .hello, .welcome, .sleepTimer, .macStatus, .disconnect, .ping, .pong, .codePairing,
+             .system, .openURL, .clipboard, .apps, .appData, .appAction:
+            break // handled by the server
         }
     }
 
@@ -180,6 +181,7 @@ final class InputInjector {
         case .equal: 24
         case .minus: 27
         case .zero: 29
+        case .v: 9
         }
     }
 
@@ -204,6 +206,17 @@ final class InputInjector {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: down) else { continue }
             event.flags = flags
+            event.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// ⌃⌘Q, the system's Lock Screen shortcut. Only a fallback: it does nothing if the shortcut was
+    /// changed, and macOS may ignore it when it's synthesized.
+    func lockScreen() {
+        let q: CGKeyCode = 12
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: q, keyDown: down) else { continue }
+            event.flags = [.maskControl, .maskCommand]
             event.post(tap: .cghidEventTap)
         }
     }

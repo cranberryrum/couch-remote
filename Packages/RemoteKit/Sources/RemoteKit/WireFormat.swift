@@ -26,6 +26,13 @@ import Foundation
 ///                        3 reveal  u8 round, 16-byte nonce
 ///                        4 invite  sealed box (rest)
 ///                        5 failed  u8 reason
+///     system     0x0F  u8 action                                        (protocol 4)
+///     openURL    0x10  utf8 URL (rest, ≤ maxURLBytes)                   (protocol 4)
+///     clipboard  0x11  u32 transfer, u16 index, u16 count, raw utf8 part (rest)   (protocol 4)
+///     apps       0x12  u8 kind: 0 watch, 1 stop watching, 2 icon + utf8 bundle ID (rest)   (protocol 4)
+///     appData    0x13  u8 kind, u32 transfer, u16 index, u16 count, part (rest)   (protocol 4)
+///                        kind 0 running / 1 installed: `MacApp.encodeList`; 2 icon: `AppIconData`
+///     appAction  0x14  u8 action, utf8 bundle ID (rest)                 (protocol 4)
 ///
 /// `hello` and `welcome` start with the protocol version so a mismatch can be reported
 /// even when the rest of the layout has changed.
@@ -66,6 +73,16 @@ private enum Tag: UInt8 {
     case sleepTimer = 0x0C
     case disconnect = 0x0D
     case codePairing = 0x0E
+    case system = 0x0F
+    case openURL = 0x10
+    case clipboard = 0x11
+    case apps = 0x12
+    case appData = 0x13
+    case appAction = 0x14
+}
+
+private enum AppsRequestKind: UInt8 {
+    case watch = 0, stopWatching = 1, icon = 2
 }
 
 private enum CodePairingKind: UInt8 {
@@ -178,6 +195,38 @@ extension Message {
                 w.u8(CodePairingKind.failed.rawValue)
                 w.u8(reason.rawValue)
             }
+        case .system(let action):
+            w.u8(Tag.system.rawValue)
+            w.u8(action.rawValue)
+        case .openURL(let url):
+            w.u8(Tag.openURL.rawValue)
+            w.append(Array(Message.truncated(url, maxBytes: Message.maxURLBytes).utf8))
+        case .clipboard(let part):
+            w.u8(Tag.clipboard.rawValue)
+            w.u32(part.transferID)
+            w.u16(part.index)
+            w.u16(part.count)
+            w.append(Array(part.bytes.prefix(Message.maxClipboardPartBytes)))
+        case .apps(let request):
+            w.u8(Tag.apps.rawValue)
+            switch request {
+            case .watch: w.u8(AppsRequestKind.watch.rawValue)
+            case .stopWatching: w.u8(AppsRequestKind.stopWatching.rawValue)
+            case .icon(let bundleID):
+                w.u8(AppsRequestKind.icon.rawValue)
+                w.append(Array(Message.truncated(bundleID, maxBytes: Message.maxBundleIDBytes).utf8))
+            }
+        case .appData(let part):
+            w.u8(Tag.appData.rawValue)
+            w.u8(part.kind.rawValue)
+            w.u32(part.transferID)
+            w.u16(part.index)
+            w.u16(part.count)
+            w.append(Array(part.bytes.prefix(Message.maxAppDataPartBytes)))
+        case .appAction(let action, let bundleID):
+            w.u8(Tag.appAction.rawValue)
+            w.u8(action.rawValue)
+            w.append(Array(Message.truncated(bundleID, maxBytes: Message.maxBundleIDBytes).utf8))
         }
         return w.bytes
     }
@@ -263,8 +312,47 @@ extension Message {
             case .invite: self = .codePairing(.invite(sealed: r.rest()))
             case .failed: self = .codePairing(.failed(CodePairingFailure(rawValue: try r.u8()) ?? .unknown))
             }
+        case .system:
+            self = try .system(r.value(SystemAction.self))
+        case .openURL:
+            let bytes = r.rest()
+            guard !bytes.isEmpty, bytes.count <= Message.maxURLBytes else { throw .invalidValue }
+            self = .openURL(String(decoding: bytes, as: UTF8.self))
+        case .clipboard:
+            let transferID = try r.u32()
+            let index = try r.u16()
+            let count = try r.u16()
+            let bytes = r.rest()
+            guard count >= 1, count <= Message.maxClipboardParts, index < count,
+                  bytes.count <= Message.maxClipboardPartBytes else { throw .invalidValue }
+            self = .clipboard(ClipboardPart(transferID: transferID, index: index, count: count, bytes: bytes))
+        case .apps:
+            switch try r.value(AppsRequestKind.self) {
+            case .watch: self = .apps(.watch)
+            case .stopWatching: self = .apps(.stopWatching)
+            case .icon: self = try .apps(.icon(bundleID: Self.bundleID(r.rest())))
+            }
+        case .appData:
+            let kind = try r.value(AppDataKind.self)
+            let transferID = try r.u32()
+            let index = try r.u16()
+            let count = try r.u16()
+            let bytes = r.rest()
+            guard count >= 1, count <= Message.maxAppDataParts, index < count,
+                  bytes.count <= Message.maxAppDataPartBytes else { throw .invalidValue }
+            self = .appData(AppDataPart(kind: kind, transferID: transferID, index: index, count: count, bytes: bytes))
+        case .appAction:
+            let action = try r.value(AppAction.self)
+            self = try .appAction(action, bundleID: Self.bundleID(r.rest()))
         }
         guard r.isAtEnd else { throw .trailingBytes }
+    }
+}
+
+extension Message {
+    fileprivate static func bundleID(_ bytes: [UInt8]) throws(WireError) -> String {
+        guard !bytes.isEmpty, bytes.count <= maxBundleIDBytes else { throw .invalidValue }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
 

@@ -23,9 +23,19 @@ struct PaywallView: View {
     @State private var restoring = false
     /// Keeps the offer on screen while the paywall slides away after a purchase.
     @State private var justBought = false
-    /// The feature playing on the display.
-    @State private var page = 0
+    /// The feature playing on the display: the one you tapped, if you tapped a locked one.
+    @State private var page: Int
     @State private var held = false
+
+    init(context: PaywallContext, onDecline: @escaping () -> Void = {}) {
+        self.context = context
+        self.onDecline = onDecline
+        if case .locked(let feature) = context {
+            _page = State(initialValue: ProFeature.allCases.firstIndex(of: feature) ?? 0)
+        } else {
+            _page = State(initialValue: 0)
+        }
+    }
 
     var body: some View {
         Group {

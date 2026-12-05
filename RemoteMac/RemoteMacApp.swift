@@ -38,7 +38,7 @@ private struct MenuPanel: View {
                 listening: server.isListening,
                 connectedPhone: server.connectedPhone?.name,
                 notice: server.notice,
-                update: model.updates.available?.description,
+                update: model.updates.available,
                 phones: model.pairing.phones.map { .init(id: $0.pairingID, name: $0.name) },
                 sleepRemaining: model.sleepTimer.remainingSeconds(),
                 launchAtLogin: model.launchAtLogin.isEnabled,
@@ -56,7 +56,7 @@ private struct MenuPanel: View {
                 setAccepting: { server.setAccepting($0) },
                 setLaunchAtLogin: { model.launchAtLogin.set($0) },
                 setCheckUpdates: { model.updates.setEnabled($0) },
-                openUpdate: { NSWorkspace.shared.open(Creator.macAppDownload) },
+                openUpdate: { model.updates.updateNow() },
                 open: { NSWorkspace.shared.open($0) },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -176,7 +176,7 @@ struct MenuPanelContent: View {
                 MacShelf("Settings") {
                     toggle("Accept connections", state.accepting, actions.setAccepting)
                     toggle("Launch at login", state.launchAtLogin, actions.setLaunchAtLogin)
-                    toggle("Check for updates", state.checkUpdates, actions.setCheckUpdates)
+                    toggle("Update automatically", state.checkUpdates, actions.setCheckUpdates)
                 }
 
                 HStack(spacing: 14) {

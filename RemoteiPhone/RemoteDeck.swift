@@ -3,9 +3,9 @@ import SwiftUI
 
 // MARK: Modes
 
-/// The three pages of keys. The tape under the glass picks one.
+/// The pages of keys. The tape under the glass picks one.
 enum DeckMode: Int, CaseIterable, Identifiable {
-    case media, video, display
+    case media, video, display, apps, power
 
     var id: Int { rawValue }
 
@@ -14,6 +14,8 @@ enum DeckMode: Int, CaseIterable, Identifiable {
         case .media: "MEDIA"
         case .video: "VIDEO"
         case .display: "DISPLAY"
+        case .apps: "APPS"
+        case .power: "POWER"
         }
     }
 }
@@ -34,8 +36,8 @@ extension EnvironmentValues {
 
 // MARK: The tape
 
-/// A dark strip of tape with the three modes on it and a red needle in the middle. Scrub it (or tap
-/// a name) and it clicks into place on a mode. `progress` is continuous (0…2) so the key pages can
+/// A dark strip of tape with the modes on it and a red needle in the middle. Scrub it (or tap
+/// a name) and it clicks into place on a mode. `progress` is continuous (0…last) so the key pages can
 /// follow it exactly, mid-scrub included.
 struct ModeTape: View {
     @Binding var progress: CGFloat
@@ -188,16 +190,25 @@ private struct Needle: Shape {
 
 // MARK: The pages
 
-/// The key tray is a window. The three pages sit side by side on a track behind it and slide
+/// The key tray is a window. The pages sit side by side on a track behind it and slide
 /// through it, following the tape 1:1.
 struct DeckPages: View {
     let client: RemoteClient
+    @Environment(\.theme) private var theme
     let progress: CGFloat
     @Binding var keyboardActive: Bool
     @Binding var night: Bool
 
     private static let height: CGFloat = 136
     private static let pageGap: CGFloat = 8
+
+    /// Restart or Shut Down waiting for the confirmation dialog.
+    @State private var confirming: SystemAction?
+    @State private var showApps = false
+    @State private var watchingApps = false
+
+    /// The Apps page is in the window: keep its keys up to date while it is.
+    private var onAppsPage: Bool { Int(progress.rounded()) == DeckMode.apps.rawValue && client.macHasActions }
 
     var body: some View {
         KeyCluster {
@@ -220,7 +231,35 @@ struct DeckPages: View {
             .frame(height: Self.height)
             .clipShape(RoundedRectangle(cornerRadius: KeyMetrics.keyRadius, style: .continuous))
         }
+        .onChange(of: onAppsPage, initial: true) { _, on in
+            guard on != watchingApps else { return }
+            watchingApps = on
+            if on { client.apps.watch() } else { client.apps.unwatch() }
+        }
+        .onDisappear {
+            if watchingApps { client.apps.unwatch() }
+            watchingApps = false
+        }
+        .sheet(isPresented: $showApps) {
+            AppsSheet(client: client)
+                .environment(\.theme, theme)
+                .presentationDragIndicator(.visible)
+        }
+        .confirmationDialog(
+            confirming == .shutDown ? "Shut down \(macName)?" : "Restart \(macName)?",
+            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+            titleVisibility: .visible,
+            presenting: confirming
+        ) { action in
+            Button(action == .shutDown ? "Shut Down" : "Restart", role: .destructive) { client.send(.system(action)) }
+        } message: { action in
+            Text(action == .shutDown
+                 ? "Apps are asked to quit first, so one with unsaved work can stop it. You'll need to turn the Mac on yourself."
+                 : "Apps are asked to quit first, so one with unsaved work can stop it. Connect again once it's back.")
+        }
     }
+
+    private var macName: String { client.activeMac?.displayName ?? "your Mac" }
 
     @ViewBuilder
     private func page(_ mode: DeckMode) -> some View {
@@ -308,6 +347,85 @@ struct DeckPages: View {
                     }
                 }
             }
+
+        case .apps:
+            if client.macHasActions {
+                let running = client.apps.deck
+                DeckRows {
+                    HStackColumns(spans: [1, 1, 1, 1]) {
+                        ForEach(0..<4, id: \.self) { appKey(running, $0) }
+                    }
+                } bottom: {
+                    HStackColumns(spans: [1, 1, 1, 1]) {
+                        ForEach(4..<7, id: \.self) { appKey(running, $0) }
+                        DeckKey(echo: "ALL APPS", pro: .apps, action: { showApps = true }) {
+                            KeyIcon("square.grid.3x3.fill")
+                        }
+                    }
+                }
+            } else {
+                updateNote("Update Couch Remote on your Mac, from its menu-bar icon, to switch apps from here.")
+            }
+
+        case .power:
+            if client.macHasActions {
+                DeckRows {
+                    HStackColumns(spans: [2, 1, 1]) {
+                        DeckKey(echo: "SLEEP", action: { client.send(.system(.sleep)) }) {
+                            KeyIcon("moon.zzz.fill")
+                        }
+                        DeckKey(echo: "SCREEN OFF", action: { client.send(.system(.displayOff)) }) {
+                            KeyIcon("display")
+                        }
+                        DeckKey(echo: "LOCK", action: { client.send(.system(.lockScreen)) }) {
+                            KeyIcon("lock.fill")
+                        }
+                    }
+                } bottom: {
+                    HStackColumns(spans: [2, 2]) {
+                        DeckKey(echo: "RESTART", action: { confirming = .restart }) {
+                            KeyIcon("arrow.clockwise")
+                        }
+                        DeckKey(echo: "SHUT DOWN", action: { confirming = .shutDown }) {
+                            KeyIcon("power")
+                        }
+                    }
+                }
+            } else {
+                updateNote("Update Couch Remote on your Mac, from its menu-bar icon, to sleep, lock or restart it from here.")
+            }
+        }
+    }
+
+    /// An older Mac app would ignore these keys without a word, so say what to do instead.
+    private func updateNote(_ text: String) -> some View {
+        VStack(spacing: 6) {
+            KeyIcon("arrow.up.circle")
+            Text(text)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(theme.secondary)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// One of the Mac's open apps (see `MacAppsModel.deck`); the one in front is lit.
+    /// An empty slot when fewer are open.
+    @ViewBuilder
+    private func appKey(_ running: [MacApp], _ index: Int) -> some View {
+        if index < running.count {
+            let app = running[index]
+            DeckKey(echo: app.name.uppercased(), pro: .apps, lit: app.isActive, action: { client.apps.perform(.open, app) }) {
+                AppIconView(image: client.apps.icons[app.bundleID], size: 38)
+                    .onAppear { client.apps.needIcon(app.bundleID) }
+            }
+        } else {
+            RoundedRectangle(cornerRadius: KeyMetrics.keyRadius, style: .continuous)
+                .strokeBorder(theme.line.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                .accessibilityHidden(true)
         }
     }
 }

@@ -31,6 +31,7 @@ private let samples: [Message] = [
     .key(.arrowUp), .key(.arrowDown), .key(.f), .key(.t, modifiers: .command),
     .key(.w, modifiers: [.command, .shift, .control, .option]),
     .key(.equal, modifiers: .command), .key(.minus, modifiers: .command), .key(.zero, modifiers: .command),
+    .key(.v, modifiers: .command),
     .text("hello"), .text("émoji 👨‍👩‍👧‍👦 日本語"), .text(""),
     .sleepTimer(minutes: 0), .sleepTimer(minutes: 45), .sleepTimer(minutes: .max),
     .macStatus(MacStatus()), .macStatus(MacStatus(sleepTimerRemaining: 0)),
@@ -41,6 +42,14 @@ private let samples: [Message] = [
     .ping(timestamp: 0),
     .ping(timestamp: UInt64.max),
     .pong(timestamp: 0x0102_0304_0506_0708),
+    .system(.sleep), .system(.displayOff), .system(.lockScreen), .system(.restart), .system(.shutDown),
+    .openURL("https://example.com/a?b=c#d"), .openURL("https://例え.jp/パス"),
+    .clipboard(ClipboardPart(transferID: 7, index: 0, count: 1, bytes: [])),
+    .clipboard(ClipboardPart(transferID: .max, index: 2, count: 3, bytes: Array("héllo".utf8))),
+    .apps(.watch), .apps(.stopWatching), .apps(.icon(bundleID: "com.apple.Safari")),
+    .appData(AppDataPart(kind: .icon, transferID: 3, index: 0, count: 1, bytes: [])),
+    .appData(AppDataPart(kind: .running, transferID: .max, index: 4, count: 5, bytes: [1, 2, 3])),
+    .appAction(.open, bundleID: "com.apple.Music"), .appAction(.quit, bundleID: "org.mozilla.firefox"),
 ]
 
 @Suite struct WireFormatTests {
@@ -80,10 +89,34 @@ private let samples: [Message] = [
         #expect(MediaKey.brightnessUp.rawValue == 5 && MediaKey.brightnessDown.rawValue == 6)
         #expect(KeyCode.equal.rawValue == 17 && KeyCode.minus.rawValue == 18 && KeyCode.zero.rawValue == 19)
         #expect(KeyCode.w.rawValue == 16) // last value from before zoom was added
+        #expect(KeyCode.v.rawValue == 20)
     }
 
     @Test func protocolVersionIsBumpedForAppendedValues() {
-        #expect(Message.protocolVersion == 3)
+        #expect(Message.protocolVersion == 4)
+        #expect(Message.minimumPeerVersion == 3) // v3 apps keep working with v4 ones
+    }
+
+    @Test func protocol4RawValuesAreFixed() {
+        #expect(SystemAction.sleep.rawValue == 0 && SystemAction.displayOff.rawValue == 1)
+        #expect(SystemAction.lockScreen.rawValue == 2 && SystemAction.restart.rawValue == 3)
+        #expect(SystemAction.shutDown.rawValue == 4)
+        #expect(Message.system(.sleep).encoded() == [0x0F, 0])
+        #expect(Message.openURL("a").encoded() == [0x10, 0x61])
+        #expect(Message.clipboard(ClipboardPart(transferID: 1, index: 0, count: 1, bytes: [0x61])).encoded()
+                == [0x11, 0, 0, 0, 1, 0, 0, 0, 1, 0x61])
+    }
+
+    @Test func macActionsNeedAProtocol4Mac() {
+        #expect(!Message.peerHasMacActions(nil))
+        #expect(!Message.peerHasMacActions(3))
+        #expect(Message.peerHasMacActions(4))
+        #expect(Message.peerHasMacActions(9))
+    }
+
+    @Test func aV3MacSkipsV4MessagesAndKeepsTheLink() throws {
+        // What a v3 build sees: an unknown tag it can skip, then the next message as usual.
+        #expect(WireError.unknownTag(0x0F).isSkippable)
     }
 
     @Test func stage1KeyPayloadWithoutModifiersStillDecodes() throws {
@@ -160,6 +193,144 @@ private let samples: [Message] = [
 
     @Test func unknownDisconnectReasonStillMeansTheMacHungUp() throws {
         #expect(try Message(payload: [0x0D, 0xEE]) == .disconnect(.unknown))
+    }
+
+    // MARK: Mac actions (protocol 4)
+
+    @Test func unknownSystemActionIsSkippable() {
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x0F, 0xEE]) }
+    }
+
+    @Test func openURLMustBeNonEmptyAndShort() {
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x10]) }
+        let long = [UInt8(0x10)] + Array(repeating: UInt8(ascii: "a"), count: Message.maxURLBytes + 1)
+        #expect(throws: WireError.invalidValue) { try Message(payload: long) }
+    }
+
+    @Test func clipboardPartsWithImpossibleNumbersAreRejected() {
+        func part(index: UInt16, count: UInt16, size: Int = 1) -> [UInt8] {
+            [0x11, 0, 0, 0, 1, UInt8(index >> 8), UInt8(index & 0xFF), UInt8(count >> 8), UInt8(count & 0xFF)]
+                + Array(repeating: 0x61, count: size)
+        }
+        #expect(throws: WireError.invalidValue) { try Message(payload: part(index: 0, count: 0)) }
+        #expect(throws: WireError.invalidValue) { try Message(payload: part(index: 3, count: 3)) }
+        #expect(throws: WireError.invalidValue) { try Message(payload: part(index: 0, count: UInt16(Message.maxClipboardParts + 1))) }
+        #expect(throws: WireError.invalidValue) { try Message(payload: part(index: 0, count: 1, size: Message.maxClipboardPartBytes + 1)) }
+        #expect(throws: WireError.truncated) { try Message(payload: [0x11, 0, 0, 0, 1, 0]) }
+    }
+
+    @Test func clipboardRoundTripsThroughFramesAndTheAssembler() throws {
+        // Multi-byte characters land on part boundaries; only the joined bytes are decoded.
+        let text = String(repeating: "héllo 👨‍👩‍👧‍👦 日本語 ", count: 300)
+        let messages = try #require(Message.clipboardMessages(for: text, transferID: 42))
+        #expect(messages.count > 1)
+        var decoder = FrameDecoder()
+        var assembler = ClipboardAssembler()
+        var result: String?
+        for message in messages {
+            let frame = Frame.encode(message)
+            #expect(frame.count <= 4 + Frame.maxPayloadLength)
+            decoder.append(frame)
+            guard case .clipboard(let part) = try decoder.next() else { Issue.record("expected clipboard"); return }
+            #expect(result == nil)
+            result = assembler.add(part)
+        }
+        #expect(result == text)
+    }
+
+    @Test func clipboardLimits() throws {
+        #expect(Message.clipboardMessages(for: String(repeating: "a", count: Message.maxClipboardBytes + 1), transferID: 1) == nil)
+        let full = try #require(Message.clipboardMessages(for: String(repeating: "a", count: Message.maxClipboardBytes), transferID: 1))
+        #expect(full.count == Message.maxClipboardParts)
+        #expect(Message.clipboardMessages(for: "", transferID: 1)?.count == 1)
+    }
+
+    @Test func assemblerDropsAnIncompleteOrMixedCopy() throws {
+        let a = try #require(Message.clipboardMessages(for: String(repeating: "a", count: 2500), transferID: 1))
+        let b = try #require(Message.clipboardMessages(for: "b", transferID: 2))
+        func part(_ m: Message) -> ClipboardPart { if case .clipboard(let p) = m { p } else { fatalError() } }
+        var assembler = ClipboardAssembler()
+
+        // A gap (part 1 lost) drops the copy, and the rest of it is ignored.
+        #expect(assembler.add(part(a[0])) == nil)
+        #expect(assembler.add(part(a[2])) == nil)
+        // A new copy starts cleanly afterwards.
+        #expect(assembler.add(part(b[0])) == "b")
+
+        // A part from another copy in the middle drops the first one.
+        #expect(assembler.add(part(a[0])) == nil)
+        var stray = part(b[0]); stray.index = 1; stray.count = 3
+        #expect(assembler.add(stray) == nil)
+        #expect(assembler.add(part(a[1])) == nil)
+        #expect(assembler.add(part(a[2])) == nil)
+
+        // reset() drops a copy in progress.
+        #expect(assembler.add(part(a[0])) == nil)
+        assembler.reset()
+        #expect(assembler.add(part(a[1])) == nil)
+        #expect(assembler.add(part(a[2])) == nil)
+    }
+
+    // MARK: App launcher
+
+    @Test func appMessagesEncodeAsDocumented() {
+        #expect(Message.apps(.watch).encoded() == [0x12, 0])
+        #expect(Message.apps(.icon(bundleID: "a.b")).encoded() == [0x12, 2, 0x61, 0x2E, 0x62])
+        #expect(Message.appAction(.hide, bundleID: "a").encoded() == [0x14, 1, 0x61])
+        #expect(Message.appData(AppDataPart(kind: .installed, transferID: 1, index: 0, count: 1, bytes: [9])).encoded()
+                == [0x13, 1, 0, 0, 0, 1, 0, 0, 0, 1, 9])
+        #expect(AppAction.allCases.map(\.rawValue) == [0, 1, 2])
+        #expect(AppDataKind.allCases.map(\.rawValue) == [0, 1, 2])
+    }
+
+    @Test func appMessagesRejectImpossibleValues() {
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x12, 2]) }       // icon without a bundle ID
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x12, 9]) }       // unknown request
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x14, 0]) }       // action without a bundle ID
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x14, 7, 0x61]) } // unknown action
+        #expect(throws: WireError.invalidValue) {
+            try Message(payload: [0x12, 2] + Array(repeating: 0x61, count: Message.maxBundleIDBytes + 1))
+        }
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x13, 0, 0, 0, 0, 1, 0, 1, 0, 1]) } // index ≥ count
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x13, 5, 0, 0, 0, 1, 0, 0, 0, 1]) } // unknown kind
+    }
+
+    @Test func appListRoundTrips() throws {
+        let apps = [
+            MacApp(bundleID: "com.apple.Safari", name: "Safari", isActive: true),
+            MacApp(bundleID: "com.spotify.client", name: "Spotify", isHidden: true),
+            MacApp(bundleID: "jp.example.アプリ", name: "アプリ 🎬"),
+        ]
+        #expect(MacApp.decodeList(MacApp.encodeList(apps)) == apps)
+        #expect(MacApp.decodeList(MacApp.encodeList([])) == [])
+        var bytes = MacApp.encodeList(apps)
+        bytes.removeLast()
+        #expect(MacApp.decodeList(bytes) == nil)
+        #expect(MacApp.decodeList(MacApp.encodeList(apps) + [0]) == nil)
+        #expect(MacApp.decodeList([0, 1, 0, 0, 0]) == nil) // empty bundle ID
+    }
+
+    @Test func appDataRoundTripsThroughFramesAndTheAssembler() throws {
+        let png = (0..<4321).map { UInt8(truncatingIfNeeded: $0) }
+        let icon = AppIconData.encode(bundleID: "com.apple.Safari", png: png)
+        let list = MacApp.encodeList([MacApp(bundleID: "a.b", name: "A")])
+        var stream: [UInt8] = []
+        for message in try #require(Message.appDataMessages(.icon, bytes: icon, transferID: 1)) { stream += Frame.encode(message) }
+        for message in try #require(Message.appDataMessages(.running, bytes: list, transferID: 2)) { stream += Frame.encode(message) }
+        var decoder = FrameDecoder()
+        decoder.append(stream)
+        var assembler = AppDataAssembler()
+        var results: [AppDataKind: [UInt8]] = [:]
+        while let message = try decoder.next() {
+            guard case .appData(let part) = message else { Issue.record("expected appData"); return }
+            if let bytes = assembler.add(part) { results[part.kind] = bytes }
+        }
+        let decoded = try #require(results[.icon].flatMap(AppIconData.decode))
+        #expect(decoded.bundleID == "com.apple.Safari")
+        #expect(decoded.png == png)
+        #expect(results[.running].flatMap(MacApp.decodeList) == [MacApp(bundleID: "a.b", name: "A")])
+        #expect(Message.appDataMessages(.icon, bytes: Array(repeating: 0, count: Message.maxAppDataBytes + 1), transferID: 1) == nil)
+        #expect(AppIconData.decode([3, 0x61]) == nil)
     }
 
     // MARK: Text chunking

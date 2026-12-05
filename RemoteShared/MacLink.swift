@@ -1,0 +1,221 @@
+import Network
+import OSLog
+import RemoteKit
+import UIKit
+
+enum MacLinkError: LocalizedError {
+    case noMac
+    case notFound(String)
+    case rejected(String)
+    case macTooOld(String)
+    case tooLong
+
+    var errorDescription: String? {
+        switch self {
+        case .noMac: "Pair a Mac in Couch Remote first."
+        case .notFound(let name): "\(name) isn't reachable. Is Couch Remote running on it, on the same Wi-Fi?"
+        case .rejected(let name): "\(name) didn't accept this iPhone. Open Couch Remote to pair again."
+        case .macTooOld(let name): "Update Couch Remote on \(name), from its menu-bar icon, to do this."
+        case .tooLong: "That's too long to send to the Mac."
+        }
+    }
+}
+
+/// A short connection for one command: find the Mac on Bonjour, connect with its pairing key,
+/// say hello, send, and hang up. What Control Center controls, Shortcuts and the share sheet use,
+/// since none of them can keep the app's connection open.
+///
+/// While the app itself is connected to that Mac, `live` sends through that connection instead,
+/// so the app's link isn't knocked off (the Mac keeps one phone connection at a time).
+final class MacLink {
+    /// Set by the app: sends `messages` through its open connection if it's connected to `macID`
+    /// (and that Mac has protocol-4 actions when `needsActions`). Returns false to use a new link.
+    static var live: ((_ macID: UUID, _ messages: [Message], _ needsActions: Bool) -> Bool)?
+
+    private static let log = Logger(subsystem: "com.adityakolte.couchremote.ios", category: "link")
+    private static let findTimeout: Duration = .seconds(5)
+    private static let connectTimeout: Duration = .seconds(6)
+
+    /// Sends `messages` to the Mac with `macID` (nil: the one used last). Returns that Mac.
+    @discardableResult
+    static func send(_ messages: [Message], to macID: UUID?, needsActions: Bool) async throws -> PairedMac {
+        let macs = SharedPairings.pairedMacs()
+        guard let mac = macID.flatMap({ id in macs.first { $0.macID == id } }) ?? SharedPairings.defaultMac() else {
+            throw MacLinkError.noMac
+        }
+        if let live, live(mac.macID, messages, needsActions) { return mac }
+        guard let deviceID = SharedPairings.deviceID() else { throw MacLinkError.noMac }
+
+        let endpoint = try await find(mac)
+        try await MacLink(mac: mac, deviceID: deviceID).run(endpoint, job: .send(messages), needsActions: needsActions)
+        SharedPairings.setLastMac(mac.macID)
+        return mac
+    }
+
+    /// The apps installed on the Mac with `macID` (nil: the one used last), for Shortcuts' app picker.
+    static func installedApps(on macID: UUID?) async throws -> [MacApp] {
+        let macs = SharedPairings.pairedMacs()
+        guard let mac = macID.flatMap({ id in macs.first { $0.macID == id } }) ?? SharedPairings.defaultMac(),
+              let deviceID = SharedPairings.deviceID() else {
+            throw MacLinkError.noMac
+        }
+        if let apps = liveApps?(mac.macID) { return apps }
+        let endpoint = try await find(mac)
+        let link = MacLink(mac: mac, deviceID: deviceID)
+        try await link.run(endpoint, job: .fetchApps, needsActions: true)
+        return link.fetched
+    }
+
+    /// Set by the app: the installed apps it already has from `macID`, if connected to it.
+    static var liveApps: ((_ macID: UUID) -> [MacApp]?)?
+
+    // MARK: Finding the Mac
+
+    private static func find(_ mac: PairedMac) async throws -> NWEndpoint {
+        let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Service.type, domain: nil), using: Service.makeBrowseParameters())
+        defer { browser.cancel() }
+        let once = Once<NWEndpoint>()
+        return try await withCheckedThrowingContinuation { continuation in
+            once.continuation = continuation
+            browser.browseResultsChangedHandler = { results, _ in
+                MainActor.assumeIsolated {
+                    let match = results.first { result in
+                        guard case .bonjour(let record) = result.metadata else { return false }
+                        return record[Service.txtMacID].flatMap(UUID.init) == mac.macID
+                    }
+                    if let match { once.resume(.success(match.endpoint)) }
+                }
+            }
+            browser.start(queue: .main)
+            Task {
+                try? await Task.sleep(for: findTimeout)
+                once.resume(.failure(MacLinkError.notFound(mac.displayName)))
+            }
+        }
+    }
+
+    // MARK: Connecting
+
+    private let mac: PairedMac
+    private let deviceID: UUID
+    private var connection: NWConnection?
+    private var decoder = FrameDecoder()
+    private let done = Once<Void>()
+    private enum Job {
+        case send([Message])
+        case fetchApps
+    }
+
+    private var job: Job = .send([])
+    private var needsActions = false
+    private var assembler = AppDataAssembler()
+    private var fetched: [MacApp] = []
+
+    private init(mac: PairedMac, deviceID: UUID) {
+        self.mac = mac
+        self.deviceID = deviceID
+    }
+
+    private func run(_ endpoint: NWEndpoint, job: Job, needsActions: Bool) async throws {
+        self.job = job
+        self.needsActions = needsActions
+        let connection = NWConnection(to: endpoint, using: SecureTransport.clientParameters(credential: mac.credential))
+        self.connection = connection
+        defer { connection.cancel() }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            done.continuation = continuation
+            connection.stateUpdateHandler = { [weak self] state in
+                MainActor.assumeIsolated { self?.stateChanged(state) }
+            }
+            connection.start(queue: .main)
+            Task { [weak self, name = mac.displayName] in
+                try? await Task.sleep(for: Self.connectTimeout)
+                self?.done.resume(.failure(MacLinkError.notFound(name)))
+            }
+        }
+    }
+
+    private func stateChanged(_ state: NWConnection.State) {
+        switch state {
+        case .ready:
+            let proof = HelloProof.make(key: mac.key, deviceID: deviceID, pairingID: mac.pairingID)
+            write(.hello(protocolVersion: Message.protocolVersion, deviceID: deviceID, pairingID: mac.pairingID, name: UIDevice.current.name, proof: proof))
+            receive()
+        case .waiting(let error):
+            if case .tls = error { done.resume(.failure(MacLinkError.rejected(mac.displayName))) }
+        case .failed(let error):
+            if case .tls = error {
+                done.resume(.failure(MacLinkError.rejected(mac.displayName)))
+            } else {
+                done.resume(.failure(MacLinkError.notFound(mac.displayName)))
+            }
+        default:
+            break
+        }
+    }
+
+    private func receive() {
+        connection?.receive(minimumIncompleteLength: 1, maximumLength: 2048) { [weak self] data, _, isComplete, error in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let data {
+                    self.decoder.append([UInt8](data))
+                    while let message = try? self.decoder.next() { self.handle(message) }
+                }
+                if error != nil || isComplete {
+                    self.done.resume(.failure(MacLinkError.rejected(self.mac.displayName)))
+                } else {
+                    self.receive()
+                }
+            }
+        }
+    }
+
+    private func handle(_ message: Message) {
+        switch message {
+        case .welcome(let version, let macID, _):
+            guard macID == mac.macID, Message.canTalk(toPeerVersion: version) else {
+                return done.resume(.failure(MacLinkError.macTooOld(mac.displayName)))
+            }
+            guard !needsActions || Message.peerHasMacActions(version) else {
+                return done.resume(.failure(MacLinkError.macTooOld(mac.displayName)))
+            }
+            switch job {
+            case .send(let messages): finish(sending: messages)
+            case .fetchApps: write(.apps(.watch))
+            }
+        case .appData(let part):
+            guard case .fetchApps = job, let bytes = assembler.add(part), part.kind == .installed,
+                  let apps = MacApp.decodeList(bytes) else { return }
+            fetched = apps
+            finish(sending: [.apps(.stopWatching)])
+        case .disconnect:
+            done.resume(.failure(MacLinkError.rejected(mac.displayName)))
+        default:
+            break
+        }
+    }
+
+    /// Sends `messages`, then reports success once the last one has left; closing the connection
+    /// afterwards still sends everything queued first.
+    private func finish(sending messages: [Message]) {
+        for message in messages.dropLast() { write(message) }
+        connection?.send(content: Data(Frame.encode(messages.last ?? .ping(timestamp: 0))), completion: .contentProcessed { [weak self] _ in
+            MainActor.assumeIsolated { self?.done.resume(.success(())) }
+        })
+    }
+
+    private func write(_ message: Message) {
+        connection?.send(content: Data(Frame.encode(message)), completion: .contentProcessed { _ in })
+    }
+}
+
+/// A continuation resumed at most once (whichever of answer, error or timeout comes first).
+final class Once<Value: Sendable> {
+    var continuation: CheckedContinuation<Value, Error>?
+
+    func resume(_ result: Result<Value, Error>) {
+        continuation?.resume(with: result)
+        continuation = nil
+    }
+}

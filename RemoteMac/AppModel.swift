@@ -20,8 +20,12 @@ final class AppModel {
         self.pairing = pairing
         self.sleepTimer = sleepTimer
         server = RemoteServer(pairing: pairing, sleepTimer: sleepTimer)
-        server.updateAvailable = { [updates] in updates.available?.description }
+        server.updateAvailable = { [updates] in updates.available }
         updates.onChange = { [server] in server.pushStatus() }
+        // Quitting to update drops the phone and forgets a sleep timer or a pairing code: wait for none.
+        updates.canRestartNow = { [server, sleepTimer] in
+            !server.isClientConnected && server.pairingCode == nil && sleepTimer.remainingSeconds() == nil
+        }
     }
 
     func start() {
@@ -58,6 +62,7 @@ final class AppModel {
                 }
                 #endif
                 if sleepTimer.consumeIfExpired() { server.sleepSystemNow() }
+                updates.installIfIdle()
                 try? await Task.sleep(for: .seconds(1))
             }
         }

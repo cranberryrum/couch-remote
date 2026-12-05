@@ -1,10 +1,10 @@
 import RemoteKit
 import SwiftUI
 
-enum MacApp {
+enum MacAppDownload {
     /// Downloads the newest notarized DMG the moment it's opened on a Mac. The release carries an
     /// unversioned `CouchRemote.dmg` next to the versioned one so this link never changes.
-    static let downloadURL = Creator.macAppDownload
+    static let url = Creator.macAppDownload
 }
 
 /// How a first-time user gets the Mac companion app: share the link to the Mac (AirDrop, Messages, …),
@@ -30,7 +30,7 @@ struct GetMacAppSheet: View {
                 .padding(.top, 28)
 
                 VStack(spacing: 10) {
-                    ShareLink(item: MacApp.downloadURL, subject: Text("Couch Remote for Mac")) {
+                    ShareLink(item: MacAppDownload.url, subject: Text("Couch Remote for Mac")) {
                         Label("Send link to my Mac", systemImage: "square.and.arrow.up")
                             .font(.headline)
                             .foregroundStyle(theme.foreground)
@@ -39,7 +39,7 @@ struct GetMacAppSheet: View {
                     .buttonStyle(TapStyle(radius: Radius.card, prominent: true))
 
                     Button {
-                        UIPasteboard.general.string = MacApp.downloadURL.absoluteString
+                        UIPasteboard.general.string = MacAppDownload.url.absoluteString
                         copied = true
                     } label: {
                         Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc")

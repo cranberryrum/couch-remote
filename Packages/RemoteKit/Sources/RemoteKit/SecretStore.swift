@@ -17,17 +17,52 @@ public struct KeychainError: Error, Equatable {
 /// only after first unlock and never synced or backed up.
 public struct KeychainSecretStore: SecretStore {
     public let service: String
+    /// A Keychain access group shared with the app's extensions (`TEAMID.name`, listed under
+    /// keychain-access-groups in every target's entitlements). nil = the app's own group.
+    public let accessGroup: String?
 
-    public init(service: String) {
+    public init(service: String, accessGroup: String? = nil) {
         self.service = service
+        self.accessGroup = accessGroup
     }
 
     private func baseQuery(_ account: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
+        return query
+    }
+
+    /// Moves `account` into `accessGroup` if it is only in another group the app can read (where
+    /// builds before the extensions saved it). Safe to call on every launch.
+    public func adoptFromOtherGroups(_ account: String) {
+        guard let accessGroup, read(account) == nil else { return }
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let item = result as? [String: Any],
+              let data = item[kSecValueData as String] as? Data,
+              let oldGroup = item[kSecAttrAccessGroup as String] as? String,
+              oldGroup != accessGroup,
+              (try? write(data, account: account)) != nil
+        else { return }
+        query = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecAttrAccessGroup as String: oldGroup,
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 
     public func read(_ account: String) -> Data? {

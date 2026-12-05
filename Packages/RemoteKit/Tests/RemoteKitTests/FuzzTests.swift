@@ -27,6 +27,10 @@ import Testing
         .codePairing(.start(publicKey: Array(repeating: 4, count: PairingCode.publicKeyLength))),
         .codePairing(.commit(round: 3, value: Array(repeating: 1, count: 32))),
         .codePairing(.failed(.wrongCode)),
+        .system(.lockScreen), .openURL("https://example.com/path?q=1"),
+        .clipboard(ClipboardPart(transferID: 9, index: 1, count: 3, bytes: Array("part ✂️".utf8))),
+        .apps(.icon(bundleID: "com.apple.TV")), .appAction(.quit, bundleID: "com.apple.Music"),
+        .appData(AppDataPart(kind: .installed, transferID: 5, index: 0, count: 2, bytes: Array(repeating: 7, count: 40))),
     ]
 
     private func bytes(_ count: Int, _ rng: inout SplitMix) -> [UInt8] {

@@ -22,11 +22,25 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Couch Remote asks macOS to restart or shut down this Mac when you tap Restart or Shut Down on your iPhone.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_couchremote._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Couch Remote listens for your iPhone on the local network.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>$(SPARKLE_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

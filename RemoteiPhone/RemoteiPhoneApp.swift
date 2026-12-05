@@ -10,6 +10,14 @@ struct RemoteiPhoneApp: App {
     init() {
         let client = RemoteClient()
         _client = State(initialValue: client)
+        // Shortcuts run in the app when it's open: use its connection if it has one.
+        MacLink.live = { [weak client] macID, messages, needsActions in
+            client?.sendIfConnected(to: macID, messages, needsActions: needsActions) ?? false
+        }
+        MacLink.liveApps = { [weak client] macID in
+            guard let client, client.phase == .connected(macID), client.apps.hasInstalled else { return nil }
+            return client.apps.installed
+        }
         _store = State(initialValue: ProStore(hadPairedMacs: !client.pairedMacs.isEmpty))
     }
 

@@ -68,6 +68,25 @@ final class RemoteClient {
     }
 
     func mac(_ id: UUID) -> PairedMac? { pairedMacs.first { $0.macID == id } }
+
+    /// The connected Mac understands `system`, `openURL` and `clipboard` (Mac 0.4.0 and later).
+    /// Hide those controls otherwise: an older Mac would ignore them without a word.
+    var macHasActions: Bool {
+        #if DEBUG
+        if let debugMacActions { return debugMacActions }
+        #endif
+        return isConnected && Message.peerHasMacActions(macProtocolVersion)
+    }
+
+    #if DEBUG
+    /// COUCHREMOTE_DEBUG_POWER (new, old): the Power page as with a new or an older Mac (e.g. in the
+    /// debug panel's remote preview).
+    @ObservationIgnored private let debugMacActions: Bool? = switch ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_POWER"] {
+    case "new": true
+    case "old": false
+    default: nil
+    }
+    #endif
     /// Where a Mac (paired or not) was last seen on Bonjour.
     func endpoint(for id: UUID) -> NWEndpoint? { endpoints[id] }
     func isOnline(_ id: UUID) -> Bool { onlineMacIDs.contains(id) }
@@ -79,6 +98,8 @@ final class RemoteClient {
     }
 
     let deviceID: UUID
+    /// The connected Mac's apps, for the app launcher.
+    let apps = MacAppsModel()
 
     @ObservationIgnored private let secrets: SecretStore
     @ObservationIgnored private var macStatusReceivedAt: Date?
@@ -96,17 +117,24 @@ final class RemoteClient {
     /// put back if the attempt fails, so an old or expired QR code can't break a working pairing.
     @ObservationIgnored private var pendingPairing: (macID: UUID, previous: PairedMac?)?
     @ObservationIgnored private var lastPong: UInt64 = 0
-    /// The protocol version in the Mac's last `welcome`, to say which side needs updating.
-    @ObservationIgnored private var macProtocolVersion: UInt8?
+    /// The protocol version in the Mac's last `welcome`: which side needs updating, and which
+    /// features the connected Mac has.
+    private var macProtocolVersion: UInt8?
     @ObservationIgnored private let log = Logger(subsystem: "com.adityakolte.couchremote.ios", category: "client")
 
-    private static let deviceIDAccount = "deviceID"
-    private static let macsAccount = "pairedMacs"
+    private static let deviceIDAccount = SharedPairings.deviceIDAccount
+    private static let macsAccount = SharedPairings.macsAccount
     private static let pongTimeout: UInt64 = 4_000_000_000
 
     private static func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 
-    init(secrets: SecretStore = KeychainSecretStore(service: "com.adityakolte.couchremote.ios")) {
+    init(secrets: SecretStore = SharedPairings.store) {
+        // Builds before the extensions kept these in the app's own Keychain group; move them to
+        // the group the extensions can read.
+        if let shared = secrets as? KeychainSecretStore {
+            shared.adoptFromOtherGroups(Self.deviceIDAccount)
+            shared.adoptFromOtherGroups(Self.macsAccount)
+        }
         self.secrets = secrets
         if let data = secrets.read(Self.deviceIDAccount),
            let string = String(data: data, encoding: .utf8),
@@ -119,6 +147,7 @@ final class RemoteClient {
         }
         pairedMacs = secrets.read(Self.macsAccount)
             .flatMap { try? JSONDecoder().decode([PairedMac].self, from: $0) } ?? []
+        apps.send = { [weak self] message in self?.send(message) }
     }
 
     // MARK: App lifecycle
@@ -229,6 +258,23 @@ final class RemoteClient {
 
     func cancelSleepTimer() {
         send(.sleepTimer(minutes: 0))
+    }
+
+    /// Puts `text` on the Mac's clipboard (in parts if long). False when it's over
+    /// `Message.maxClipboardBytes`; nothing is sent then.
+    @discardableResult
+    func sendToMacClipboard(_ text: String) -> Bool {
+        guard let messages = Message.clipboardMessages(for: text, transferID: .random(in: .min ... .max)) else { return false }
+        for message in messages { send(message) }
+        return true
+    }
+
+    /// For `MacLink`: sends through this connection when it's to `macID`, so a control or shortcut
+    /// used while the app is connected doesn't take the Mac's one connection away from it.
+    func sendIfConnected(to macID: UUID, _ messages: [Message], needsActions: Bool) -> Bool {
+        guard phase == .connected(macID), !needsActions || Message.peerHasMacActions(macProtocolVersion) else { return false }
+        for message in messages { send(message) }
+        return true
     }
 
     func send(_ message: Message) {
@@ -478,11 +524,15 @@ final class RemoteClient {
             retryDeadline = nil
             notice = nil
             phase = .connected(macID)
+            SharedPairings.setLastMac(macID)
+            apps.connected()
             startPinging(macID)
         case .pong(let timestamp):
             let now = Self.now()
             lastPong = now
             rttMs = Double(now &- timestamp) / 1_000_000
+        case .appData(let part):
+            apps.receive(part)
         case .macStatus(let status):
             macStatus = status
             macStatusReceivedAt = Date()
@@ -578,6 +628,7 @@ final class RemoteClient {
         connection = nil // detach first so the cancel callback is ignored
         old?.cancel()
         decoder = FrameDecoder()
+        apps.reset()
         rttMs = nil
         macStatus = nil
         macStatusReceivedAt = nil

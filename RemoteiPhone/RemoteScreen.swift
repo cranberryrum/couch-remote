@@ -172,6 +172,28 @@ private struct DisplayHeader: View {
     @Environment(ProStore.self) private var store
     @Environment(\.presentPro) private var presentPro
 
+    @Environment(\.keyEcho) private var keyEcho
+
+    /// The iPhone's clipboard onto the Mac's, then ⌘V. iOS may ask once to allow pasting.
+    private func pasteOnMac() {
+        guard let text = UIPasteboard.general.string, !text.isEmpty else { return keyEcho("NOTHING COPIED") }
+        guard client.sendToMacClipboard(text) else { return keyEcho("TOO LONG TO PASTE") }
+        client.send(.key(.v, modifiers: .command))
+        keyEcho("PASTED")
+    }
+
+    /// A copied web link opens in the Mac's default browser.
+    private func openCopiedLink() {
+        let pasteboard = UIPasteboard.general
+        let url = pasteboard.url ?? pasteboard.string.flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
+            return keyEcho("NO LINK COPIED")
+        }
+        guard url.absoluteString.utf8.count <= Message.maxURLBytes else { return keyEcho("LINK TOO LONG") }
+        client.send(.openURL(url.absoluteString))
+        keyEcho("OPENED ON MAC")
+    }
+
     private var macName: String {
         if case .reconnecting = client.phase { return "RECONNECTING…" }
         return (client.activeMac?.displayName ?? "Mac").uppercased()
@@ -196,6 +218,11 @@ private struct DisplayHeader: View {
                     }
                 }
                 if !others.isEmpty { Divider() }
+                if client.macHasActions {
+                    Button("Paste on Mac", systemImage: "doc.on.clipboard") { pasteOnMac() }
+                    Button("Open Copied Link on Mac", systemImage: "safari") { openCopiedLink() }
+                    Divider()
+                }
                 Button("Disconnect", role: .destructive) { client.disconnect() }
             } label: {
                 HStack(spacing: 7) {

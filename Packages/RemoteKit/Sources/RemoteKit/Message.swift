@@ -57,6 +57,8 @@ public enum KeyCode: UInt8, Sendable, CaseIterable {
     case equal = 17
     case minus = 18
     case zero = 19
+    /// ⌘V after `clipboard`: "Paste on Mac" (protocol 4).
+    case v = 20
 }
 
 public struct KeyModifiers: OptionSet, Sendable, Hashable {
@@ -67,6 +69,34 @@ public struct KeyModifiers: OptionSet, Sendable, Hashable {
     public static let shift = KeyModifiers(rawValue: 1 << 1)
     public static let control = KeyModifiers(rawValue: 1 << 2)
     public static let option = KeyModifiers(rawValue: 1 << 3)
+}
+
+/// Things the whole Mac does (protocol 4). Restart and shut down go through macOS's own
+/// confirmation, so apps can still save; nothing is forced.
+public enum SystemAction: UInt8, Sendable, CaseIterable {
+    case sleep = 0
+    case displayOff = 1
+    case lockScreen = 2
+    case restart = 3
+    case shutDown = 4
+}
+
+/// One piece of text for the Mac's clipboard (protocol 4). Text too long for one frame is cut
+/// into parts of raw UTF-8 (see `clipboardMessages(for:transferID:)`), sent in order, and joined
+/// by `ClipboardAssembler`. A part may end inside a character; only the joined bytes are decoded.
+public struct ClipboardPart: Sendable, Equatable {
+    /// The same for every part of one copy, different from the copy before it.
+    public var transferID: UInt32
+    public var index: UInt16
+    public var count: UInt16
+    public var bytes: [UInt8]
+
+    public init(transferID: UInt32, index: UInt16, count: UInt16, bytes: [UInt8]) {
+        self.transferID = transferID
+        self.index = index
+        self.count = count
+        self.bytes = bytes
+    }
 }
 
 /// Why the Mac closed the link. The phone must not auto-retry after any of these.
@@ -128,6 +158,19 @@ public enum Message: Sendable, Equatable {
     /// Pairing by 6-digit code (see `CodePairing.swift`). Only on a connection made with
     /// `PairingCode.credential`, never after `hello`.
     case codePairing(CodePairingMessage)
+    /// Phone → Mac (protocol 4): sleep, lock, restart… the Mac.
+    case system(SystemAction)
+    /// Phone → Mac (protocol 4): open a web link. At most `maxURLBytes`; the Mac opens only
+    /// http and https.
+    case openURL(String)
+    /// Phone → Mac (protocol 4): one part of text for the Mac's clipboard.
+    case clipboard(ClipboardPart)
+    /// Phone → Mac (protocol 4): the app launcher asks for app lists or an icon.
+    case apps(AppsRequest)
+    /// Mac → phone (protocol 4): one part of an app list or icon.
+    case appData(AppDataPart)
+    /// Phone → Mac (protocol 4): open, hide or quit an app.
+    case appAction(AppAction, bundleID: String)
 }
 
 extension Message {
@@ -135,9 +178,10 @@ extension Message {
     ///
     /// Additions are safe on their own: a peer skips any message it can't decode (see
     /// `FrameDecoder`), so a newer app keeps working with an older one, minus the new feature.
-    /// Apps up to iPhone 0.3.1 / Mac 0.3.2 predate that and demand an exact match, so the first
-    /// bump past 3 still needs those users to update once.
-    public static let protocolVersion: UInt8 = 3
+    /// Apps up to iPhone 0.3.1 / Mac 0.3.2 predate that and demand an exact match. The Mac copes
+    /// with those iPhones by answering in the lower version (see `welcome`); those Macs still refuse
+    /// a v4 iPhone, which then says "update the Mac app".
+    public static let protocolVersion: UInt8 = 4
 
     /// The oldest peer this build can talk to. Raise it only for a change an older peer can't
     /// survive (a new handshake, a re-laid-out message); that is what "Update the other app" is for.
@@ -148,8 +192,36 @@ extension Message {
         version >= minimumPeerVersion
     }
 
+    /// The first version with `system`, `openURL`, `clipboard` and the app launcher. An older Mac skips them without
+    /// a word, so the phone hides those controls until the Mac says (in `welcome`) it has them.
+    public static let macActionsVersion: UInt8 = 4
+
+    public static func peerHasMacActions(_ version: UInt8?) -> Bool {
+        (version ?? 0) >= macActionsVersion
+    }
+
     public static let maxNameLength = 64
     public static let maxTextBytes = 200
+    /// A longer link isn't sent as a link (cutting it would open the wrong page); send it to the
+    /// clipboard instead.
+    public static let maxURLBytes = 1000
+    public static let maxClipboardPartBytes = 1000
+    public static let maxClipboardBytes = 64 * 1024
+    public static let maxClipboardParts = (maxClipboardBytes + maxClipboardPartBytes - 1) / maxClipboardPartBytes
+
+    /// The parts that put `text` on the Mac's clipboard, or nil when it's longer than
+    /// `maxClipboardBytes`. Empty text is one empty part.
+    public static func clipboardMessages(for text: String, transferID: UInt32) -> [Message]? {
+        let bytes = Array(text.utf8)
+        guard bytes.count <= maxClipboardBytes else { return nil }
+        let chunks = bytes.isEmpty ? [[]] : stride(from: 0, to: bytes.count, by: maxClipboardPartBytes).map {
+            Array(bytes[$0..<min($0 + maxClipboardPartBytes, bytes.count)])
+        }
+        let count = UInt16(chunks.count)
+        return chunks.enumerated().map { index, chunk in
+            .clipboard(ClipboardPart(transferID: transferID, index: UInt16(index), count: count, bytes: chunk))
+        }
+    }
 
     /// Splits `text` into messages that each fit `maxTextBytes`, never cutting through a
     /// character (so emoji and combining sequences survive intact).

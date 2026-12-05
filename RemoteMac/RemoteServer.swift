@@ -38,6 +38,10 @@ final class RemoteServer {
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private let injector = InputInjector()
+    /// Joins clipboard text sent in parts; dropped with the phone's link.
+    @ObservationIgnored private var clipboard = ClipboardAssembler()
+    /// The app launcher's Mac half.
+    @ObservationIgnored private let launcher = AppLauncher()
     @ObservationIgnored private let keepAwake = KeepAwake()
     @ObservationIgnored private let log = Logger(subsystem: "com.adityakolte.couchremote.mac", category: "server")
 
@@ -82,6 +86,10 @@ final class RemoteServer {
         self.pairing = pairing
         self.sleepTimer = sleepTimer
         isAccepting = UserDefaults.standard.object(forKey: Self.acceptingKey) as? Bool ?? true
+        launcher.send = { [weak self] messages in
+            guard let session = self?.active else { return }
+            for message in messages { session.send(message) }
+        }
     }
 
     private var macName: String { Host.current().localizedName ?? "Mac" }
@@ -162,6 +170,40 @@ final class RemoteServer {
             try? await Task.sleep(for: .milliseconds(600))
             SystemSleep.now()
         }
+    }
+
+    /// The phone's Power page. Sleep drops the link first (like the sleep timer); the others
+    /// keep it, so the phone can wake the screen or see the Mac go down on its own.
+    private func perform(_ action: SystemAction) {
+        log.info("Power action: \(String(describing: action))")
+        switch action {
+        case .sleep:
+            sleepSystemNow()
+        case .displayOff:
+            SystemPower.displayOff()
+        case .lockScreen:
+            if !SystemPower.lockScreen() { injector.lockScreen() }
+        case .restart, .shutDown:
+            Task {
+                // Off the main thread: the first time, macOS may hold this while it asks for permission.
+                let sent = await Task.detached { action == .restart ? SystemPower.restart() : SystemPower.shutDown() }.value
+                if !sent {
+                    showNotice("To restart or shut down from your iPhone, allow Couch Remote under System Settings ▸ Privacy & Security ▸ Automation.")
+                }
+            }
+        }
+    }
+
+    /// "Open copied link on Mac". Only web links: a paired phone must not be able to open files,
+    /// apps or custom URL schemes on this Mac.
+    private func open(_ link: String) {
+        guard let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host?.isEmpty == false else {
+            log.error("Refused to open a link that isn't http or https")
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     /// Called once a second by the app.
@@ -323,6 +365,8 @@ final class RemoteServer {
         connectedPhone = nil
         keepAwake.release()
         injector.releaseAll()
+        clipboard.reset()
+        launcher.stop()
     }
 
     private func receive(on session: Session) {
@@ -378,7 +422,20 @@ final class RemoteServer {
         case .sleepTimer(let minutes):
             if minutes == 0 { sleepTimer.cancel() } else { sleepTimer.start(minutes: Int(minutes)) }
             pushStatus()
-        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing:
+        case .system(let action):
+            perform(action)
+        case .openURL(let link):
+            open(link)
+        case .clipboard(let part):
+            if let text = clipboard.add(part) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        case .apps(let request):
+            launcher.handle(request)
+        case .appAction(let action, let bundleID):
+            launcher.perform(action, bundleID: bundleID)
+        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing, .appData:
             break
         default:
             injector.handle(message)
@@ -403,7 +460,7 @@ final class RemoteServer {
             session.sendAndClose(.disconnect(.unauthorized))
         case .accepted(let phone, _):
             if pairing.pending == nil { pairingCode = nil } // the invite was used: the code goes with it
-            activate(session, as: phone)
+            activate(session, as: phone, version: version)
             // A re-pair from the same phone can retire its older key.
             if Set(listenerCredentials().map(\.pairingID)) != idsBefore { refreshListener() }
         }
@@ -470,7 +527,9 @@ final class RemoteServer {
         }
     }
 
-    private func activate(_ session: Session, as phone: PairedPhone) {
+    /// `version` is the phone's. The `welcome` carries the lower of the two: iPhone apps up to 0.3.1
+    /// refuse any version but their own, and a newer phone learns from it which features this Mac has.
+    private func activate(_ session: Session, as phone: PairedPhone, version: UInt8) {
         session.helloTimeout?.cancel()
         unauthenticated[ObjectIdentifier(session)] = nil
 
@@ -483,7 +542,7 @@ final class RemoteServer {
         connectedPhone = phone
         notice = nil
         keepAwake.acquire(reason: "Couch Remote phone connected")
-        session.send(.welcome(protocolVersion: Message.protocolVersion, macID: pairing.macID, name: macName))
+        session.send(.welcome(protocolVersion: min(Message.protocolVersion, version), macID: pairing.macID, name: macName))
         pushStatus()
         log.info("Phone connected")
     }

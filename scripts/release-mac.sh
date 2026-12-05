@@ -2,10 +2,13 @@
 #
 # Builds, signs (Developer ID), notarizes and staples the RemoteMac app, then packages it
 # into a notarized, stapled DMG:  dist/CouchRemote-<version>.dmg
+# and writes the Sparkle feed for it:  dist/appcast.xml  (installed apps update from it).
 #
 # One-time setup (see README "Putting the Mac app on your personal laptop"):
 #   - a "Developer ID Application" certificate in your login keychain
 #   - a notarytool keychain profile:  xcrun notarytool store-credentials couchremote ...
+#   - Sparkle's update-signing key in your login keychain (Sparkle's generate_keys, run once), with
+#     its public key in project.yml as SPARKLE_PUBLIC_ED_KEY
 # This script never asks for, reads, or stores any Apple ID password.
 #
 # Usage:  scripts/release-mac.sh
@@ -20,6 +23,10 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 BUILD="$ROOT/build/release"
 DIST="$ROOT/dist"
+# Swift packages, kept between releases; Sparkle's signing tools come from here.
+SPM="$ROOT/build/spm"
+SPARKLE_BIN="$SPM/artifacts/sparkle/Sparkle/bin"
+REPO_URL="https://github.com/cranberryrum/couch-remote"
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf '\n\033[31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -48,6 +55,9 @@ VERSION="$(sed -n 's/^ *MARKETING_VERSION: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' p
 BUILD_NUMBER="$(sed -n 's/^ *CURRENT_PROJECT_VERSION: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' project.yml | head -1)"
 [[ -n "$VERSION" && -n "$BUILD_NUMBER" ]] || die "Could not read MARKETING_VERSION / CURRENT_PROJECT_VERSION from project.yml."
 echo "Version: $VERSION ($BUILD_NUMBER)  commit: $(git rev-parse --short HEAD)"
+
+SPARKLE_KEY="$(sed -n 's/^ *SPARKLE_PUBLIC_ED_KEY: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' project.yml | head -1)"
+[[ -n "$SPARKLE_KEY" ]] || die "SPARKLE_PUBLIC_ED_KEY is empty in project.yml; installed apps could not check updates."
 
 # Submits a file to Apple's notary service and waits. Prints the log and fails unless accepted.
 notarize() {
@@ -79,7 +89,12 @@ xcodebuild archive \
     -configuration Release \
     -destination 'generic/platform=macOS' \
     -archivePath "$BUILD/$APP_NAME.xcarchive" \
+    -clonedSourcePackagesDirPath "$SPM" \
     | tail -n 5
+
+[[ -x "$SPARKLE_BIN/sign_update" ]] || die "Sparkle's sign_update not found in $SPARKLE_BIN."
+[[ "$("$SPARKLE_BIN/generate_keys" -p 2>/dev/null)" == "$SPARKLE_KEY" ]] \
+    || die "The Sparkle key in your keychain doesn't match SPARKLE_PUBLIC_ED_KEY in project.yml."
 
 step "Exporting with Developer ID signing"
 xcodebuild -exportArchive \
@@ -132,6 +147,31 @@ step "Stapling the DMG"
 xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 
+# --- Sparkle feed -------------------------------------------------------------------------
+
+step "Signing the DMG for Sparkle and writing appcast.xml"
+# Prints: sparkle:edSignature="…" length="…"
+SIGNATURE="$("$SPARKLE_BIN/sign_update" "$DMG")" || die "sign_update failed."
+MIN_MACOS="$(sed -n 's/^ *macOS: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' project.yml | head -1)"
+cat > "$DIST/appcast.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Couch Remote</title>
+    <item>
+      <title>$VERSION</title>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>$BUILD_NUMBER</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>$MIN_MACOS</sparkle:minimumSystemVersion>
+      <link>$REPO_URL/releases/tag/v$VERSION</link>
+      <enclosure url="$REPO_URL/releases/download/v$VERSION/$(basename "$DMG")" type="application/octet-stream" $SIGNATURE />
+    </item>
+  </channel>
+</rss>
+XML
+echo "Wrote $DIST/appcast.xml"
+
 # An unversioned copy, so https://github.com/<repo>/releases/latest/download/CouchRemote.dmg
 # (the README button and the phone app's link) always serves the newest build.
 cp "$DMG" "$DIST/$APP_NAME.dmg"
@@ -144,4 +184,5 @@ spctl --assess --type execute --verbose=2 "$APP"
 
 printf '\n\033[32mDone.\033[0m  %s  (%s)\n' "$DMG" "$(du -h "$DMG" | cut -f1)"
 echo "Version $VERSION ($BUILD_NUMBER) from commit $(git rev-parse --short HEAD)."
-echo "Publish with: gh release create v$VERSION \"$DMG\" \"$DIST/$APP_NAME.dmg\" --title \"CouchRemote $VERSION\""
+echo "Publish with: gh release create v$VERSION \"$DMG\" \"$DIST/$APP_NAME.dmg\" \"$DIST/appcast.xml\" --title \"CouchRemote $VERSION\""
+echo "(Installed apps read appcast.xml from the latest release, so publish it with every release.)"

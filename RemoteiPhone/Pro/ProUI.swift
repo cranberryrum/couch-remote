@@ -20,7 +20,7 @@ extension Theme {
 
 /// Every Pro feature, in the order the paywall lists them.
 enum ProFeature: String, CaseIterable, Identifiable {
-    case macs, sleepTimer, nightMode, display, videoKeys, future
+    case macs, sleepTimer, nightMode, display, videoKeys, apps, future
 
     var id: String { rawValue }
 
@@ -31,6 +31,7 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .nightMode: "moon.stars.fill"
         case .display: "sun.max.fill"
         case .videoKeys: "captions.bubble.fill"
+        case .apps: "square.grid.2x2.fill"
         case .future: "sparkles"
         }
     }
@@ -42,6 +43,7 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .nightMode: "Night mode"
         case .display: "Brightness and zoom"
         case .videoKeys: "Captions and tabs"
+        case .apps: "App switcher"
         case .future: "Everything new"
         }
     }
@@ -53,6 +55,7 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .nightMode: "A dim, warm remote that won't light up the room."
         case .display: "Dim the screen or zoom in without getting up."
         case .videoKeys: "Turn on subtitles and hop between browser tabs."
+        case .apps: "Open, switch to and quit your Mac's apps from the couch."
         case .future: "Every Pro feature added from here on is included."
         }
     }
@@ -65,6 +68,7 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .nightMode: "Night mode is Pro"
         case .display: "Brightness and zoom are Pro"
         case .videoKeys: "Captions and tabs are Pro"
+        case .apps: "The app switcher is Pro"
         case .future: "Get Pro"
         }
     }
@@ -307,6 +311,21 @@ struct FeatureScene: View {
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentTransition(.opacity)
                     .animation(Motion.standard, value: tick / 2)
+            }
+        case .apps:
+            // Four app tiles; the one in front moves along each second, like ⌘-Tab.
+            let front = tick % 4
+            HStack(spacing: 14) {
+                ForEach(Array(["safari", "music.note", "play.tv", "doc.text"].enumerated()), id: \.offset) { i, symbol in
+                    Image(systemName: symbol)
+                        .font(.system(size: 20, weight: .medium))
+                        .frame(width: 46, height: 46)
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(ink.opacity(0.6), lineWidth: 1))
+                        .foregroundStyle(ink)
+                        .opacity(i == front ? 1 : 0.35)
+                        .scaleEffect(i == front ? 1.1 : 1)
+                        .animation(Motion.easeOut(0.3), value: front)
+                }
             }
         case .future:
             Image(systemName: "sparkles")

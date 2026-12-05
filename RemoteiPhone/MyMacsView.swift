@@ -306,7 +306,7 @@ struct MyMacsView: View {
     private func status(for mac: PairedMac) -> String {
         let live = sessionMac?.macID == mac.macID
         let connecting = client.phase == .connecting(mac.macID)
-        return live ? "CONNECTED" : connecting ? "CONNECTING…" : (client.isOnline(mac.macID) ? "ONLINE · READY" : "OFFLINE")
+        return live ? "CONNECTED" : connecting ? "CONNECTING…" : (client.isOnline(mac.macID) ? "ONLINE" : "OFFLINE")
     }
 
     private func connect(_ mac: PairedMac) {
