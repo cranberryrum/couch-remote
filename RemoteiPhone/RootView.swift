@@ -1,3 +1,4 @@
+import RemoteKit
 import SwiftUI
 
 struct RootView: View {
@@ -42,14 +43,34 @@ struct RootView: View {
         }
         .onAppear { if inSession { home.present(animated: false) } }
         .modifier(ProLifecycle(client: client, inSession: showsRemote, night: $night))
+        .modifier(PairingLinks(client: client))
         .proPresenter(client: client)
         .environment(\.theme, theme)
         .background(theme.background.ignoresSafeArea())
         .animation(Motion.standard, value: night)
         .background(ActivityMonitor { idle.noteActivity() })
         .preferredColorScheme(theme.colorScheme)
-        .onOpenURL { client.handle(url: $0) }
         .reviewPrompt(inSession: showsRemote, endedWithProblem: client.notice != nil)
+    }
+}
+
+/// Pairing links opened from outside the app (the Camera app scanning the Mac's QR code).
+/// Same rule as "Pair another Mac": on the free plan, a second Mac is Pro. Re-pairing a Mac
+/// that's already listed is always allowed.
+private struct PairingLinks: ViewModifier {
+    let client: RemoteClient
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
+
+    func body(content: Content) -> some View {
+        content.onOpenURL { url in
+            if let invite = PairingInvite(url: url), !store.isUnlocked,
+               !client.pairedMacs.isEmpty, client.mac(invite.macID) == nil {
+                presentPro(.paywall(.locked(.macs)))
+            } else {
+                client.handle(url: url)
+            }
+        }
     }
 }
 

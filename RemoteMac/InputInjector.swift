@@ -59,7 +59,15 @@ final class InputInjector {
         return actual
     }
 
+    /// Far more than any real swipe moves in one message; anything bigger is a bug, not intent.
+    private static let maxDelta: CGFloat = 10_000
+
     private func move(dx: CGFloat, dy: CGFloat) {
+        // The decoder already drops NaN and infinity; this keeps a bad value from ever
+        // reaching CGEvent (which would trap converting it to an integer).
+        guard dx.isFinite, dy.isFinite else { return }
+        let dx = max(-Self.maxDelta, min(Self.maxDelta, dx))
+        let dy = max(-Self.maxDelta, min(Self.maxDelta, dy))
         let origin = currentPointer()
         let target = ScreenGeometry.clamp(CGPoint(x: origin.x + dx, y: origin.y + dy))
         lastPostedPoint = target
@@ -113,6 +121,7 @@ final class InputInjector {
     // MARK: Scroll
 
     private func scroll(dx: CGFloat, dy: CGFloat, phase: ScrollPhase) {
+        guard dx.isFinite, dy.isFinite else { return }
         let sign: CGFloat = Self.invertScroll ? -1 : 1
         if phase == .began || phase == .momentumBegan { scrollRemainder = .zero }
 

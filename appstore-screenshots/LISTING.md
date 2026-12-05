@@ -147,3 +147,35 @@ Container: `iCloud.com.adityakolte.couchremote.ios`, record type `FeatureRequest
    show the key point, "Your iPhone is your Mac's trackpad", not a settings screen.
 5. **App Store Connect → App Information → Privacy Policy URL:** keep it pointing at `PRIVACY.md`. It's
    fine as is.
+
+## App Review Information (App Store Connect → the version → App Review Information)
+
+- Sign-in required: **No**.
+- Notes (paste as is):
+
+```
+Couch Remote turns the iPhone into a trackpad and keyboard for a Mac on the same Wi-Fi. It needs
+the free companion Mac app, which is distributed outside the Mac App Store (signed with Developer
+ID and notarized by Apple):
+
+https://github.com/cranberryrum/couch-remote/releases/latest/download/CouchRemote.dmg
+
+To test:
+1. On a Mac (macOS 14 or later), open the DMG and drag Couch Remote to Applications, then open it.
+   It lives in the menu bar.
+2. When asked, allow it in System Settings → Privacy & Security → Accessibility. This is what lets
+   it move the pointer and type.
+3. Click the menu bar icon → "Show pairing code". A QR code and a 6-digit code appear.
+4. On the iPhone (same Wi-Fi network), tap "Scan pairing code" and scan the QR code, or tap
+   "Enter code instead" and type the 6 digits. Allow Local Network access when iOS asks.
+5. The remote opens: drag on the trackpad to move the pointer, tap to click, use two fingers to
+   scroll, and the keyboard button to type.
+
+No account, no server: the phone talks only to the Mac, directly over the local network.
+
+In-app purchase: Couch Remote Pro ($3.99, one time). The 7-day trial starts on the first
+connection to a Mac and is local to the device. After it ends, the free plan keeps one Mac and
+the basic remote; the paywall offers Pro and "Continue with Free".
+
+"Request a feature" (About → Request a feature) sends the idea to the developer through the
+app's CloudKit public database; it is never shown to other users.

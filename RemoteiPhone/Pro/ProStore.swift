@@ -96,7 +96,10 @@ final class ProStore {
     /// Facts about the install, shown in the debug panel.
     private(set) var originalBuild: String?
     private(set) var storeEnvironment: String?
-    private(set) var isTestBuild: Bool
+    /// Builds run from Xcode only. Decided at compile time on purpose: TestFlight and App Review
+    /// both run Release builds against the sandbox, and neither may see the debug panel or the
+    /// pretend purchase.
+    let isTestBuild: Bool
 
     var access: Access {
         // Only in test builds: the setting is stored, so a tester who later installs the App Store
@@ -259,7 +262,6 @@ final class ProStore {
               case .verified(let transaction) = result else { return }
         originalBuild = transaction.originalAppVersion
         storeEnvironment = transaction.environment.rawValue
-        if transaction.environment != .production { isTestBuild = true }
         // Only trust the build number in production: Xcode and TestFlight always report "1.0".
         guard transaction.environment == .production,
               let build = Int(transaction.originalAppVersion),

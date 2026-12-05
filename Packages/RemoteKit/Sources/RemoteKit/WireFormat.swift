@@ -339,7 +339,12 @@ private struct Reader {
         return v
     }
 
-    mutating func f32() throws(WireError) -> Float { Float(bitPattern: try u32()) }
+    /// NaN and infinity are never valid motion; the message is skipped, the link kept.
+    mutating func f32() throws(WireError) -> Float {
+        let value = Float(bitPattern: try u32())
+        guard value.isFinite else { throw .invalidValue }
+        return value
+    }
 
     mutating func bytes(_ count: Int) throws(WireError) -> [UInt8] {
         guard bytes.count - index >= count else { throw .truncated }

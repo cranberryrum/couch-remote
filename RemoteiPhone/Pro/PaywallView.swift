@@ -220,7 +220,7 @@ struct PaywallView: View {
                     .disabled(store.price(selected) == nil || store.purchaseInFlight != nil)
                 }
 
-                if store.productsFailed && !store.isTestBuild {
+                if store.productsFailed {
                     Button("Couldn't reach the App Store. Try again") {
                         Task { await store.loadProducts() }
                     }

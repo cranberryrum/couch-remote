@@ -91,6 +91,10 @@ final class RemoteClient {
     @ObservationIgnored private var pingTask: Task<Void, Never>?
     @ObservationIgnored private var retryDeadline: Date?
     @ObservationIgnored private var resumeTarget: UUID?
+    /// A pairing being tried out: listed in memory so connecting works, but saved only once the
+    /// Mac welcomes this phone. `previous` is what it replaced (re-pairing a Mac already listed),
+    /// put back if the attempt fails, so an old or expired QR code can't break a working pairing.
+    @ObservationIgnored private var pendingPairing: (macID: UUID, previous: PairedMac?)?
     @ObservationIgnored private var lastPong: UInt64 = 0
     /// The protocol version in the Mac's last `welcome`, to say which side needs updating.
     @ObservationIgnored private var macProtocolVersion: UInt8?
@@ -151,6 +155,7 @@ final class RemoteClient {
 
     /// Manual disconnect: back to My Macs, and stay there.
     func disconnect() {
+        abandonPendingPairing()
         dropConnection()
         retryDeadline = nil
         resumeTarget = nil
@@ -165,23 +170,39 @@ final class RemoteClient {
         pair(invite)
     }
 
-    /// Stores the pairing, then connects once: pairing is only complete after the Mac has
-    /// verified this phone's first `hello`, and the invite expires after 5 minutes.
+    /// Connects with the new pairing; it is saved only once the Mac has verified this phone's
+    /// first `hello` (see `pendingPairing`). The invite expires after 5 minutes.
     func pair(_ invite: PairingInvite) {
+        abandonPendingPairing()
         var mac = PairedMac(invite: invite)
-        if let existing = self.mac(invite.macID) {
-            mac.customName = existing.customName
+        let previous = self.mac(invite.macID)
+        if let previous {
+            mac.customName = previous.customName
             pairedMacs.removeAll { $0.macID == invite.macID }
         }
         pairedMacs.append(mac)
-        persist()
+        pendingPairing = (invite.macID, previous)
         begin(invite.macID, window: Tuning.pairConnectWindow, resuming: false)
     }
 
     func forget(_ id: UUID) {
         if activeMac?.macID == id { disconnect() }
+        if pendingPairing?.macID == id { pendingPairing = nil }
         pairedMacs.removeAll { $0.macID == id }
         persist()
+    }
+
+    /// The list as it should be saved: a pairing still being tried stands in for what it replaced.
+    private var confirmedMacs: [PairedMac] {
+        guard let pending = pendingPairing else { return pairedMacs }
+        return pairedMacs.compactMap { $0.macID == pending.macID ? pending.previous : $0 }
+    }
+
+    /// The new pairing never got a welcome: drop it and put back what it replaced.
+    private func abandonPendingPairing() {
+        guard pendingPairing != nil else { return }
+        pairedMacs = confirmedMacs
+        pendingPairing = nil
     }
 
     #if DEBUG
@@ -217,7 +238,7 @@ final class RemoteClient {
 
     private func persist() {
         do {
-            try secrets.write(try JSONEncoder().encode(pairedMacs), account: Self.macsAccount)
+            try secrets.write(try JSONEncoder().encode(confirmedMacs), account: Self.macsAccount)
         } catch {
             log.error("Could not store paired Macs: \(String(describing: error))")
             notice = "Couldn't save to the Keychain."
@@ -311,6 +332,8 @@ final class RemoteClient {
 
     /// `window` > 0 keeps retrying until the deadline (resume, or just-paired); 0 = one try.
     private func begin(_ id: UUID, window: TimeInterval, resuming: Bool) {
+        // Switching to another Mac gives up on a pairing still being tried.
+        if let pending = pendingPairing, pending.macID != id { abandonPendingPairing() }
         guard mac(id) != nil else { return }
         dropConnection()
         notice = nil
@@ -441,10 +464,17 @@ final class RemoteClient {
                 return
             }
             attemptTimeout?.cancel()
+            var changed = false
             if let index = pairedMacs.firstIndex(where: { $0.macID == macID }), pairedMacs[index].macName != name, !name.isEmpty {
                 pairedMacs[index].macName = name
-                persist()
+                changed = true
             }
+            // The Mac accepted this phone: a pairing being tried is now real.
+            if pendingPairing?.macID == macID {
+                pendingPairing = nil
+                changed = true
+            }
+            if changed { persist() }
             retryDeadline = nil
             notice = nil
             phase = .connected(macID)
@@ -529,6 +559,7 @@ final class RemoteClient {
 
     /// Ends everything and returns to My Macs with `message`.
     private func fail(_ message: String) {
+        abandonPendingPairing()
         dropConnection()
         retryDeadline = nil
         resumeTarget = nil
