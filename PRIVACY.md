@@ -2,7 +2,7 @@
 
 _Last updated: 5 December 2026_
 
-Couch Remote is an iPhone app and a Mac menu-bar app that let you control your own Mac from your own iPhone. It is built so that nobody, including its developer, receives your data.
+Couch Remote is an iPhone app and a Mac menu-bar app that let you control your own Mac from your own iPhone. It is built so that nobody, including its developer, receives your data, apart from a feature request you choose to send.
 
 ## What we collect
 
@@ -21,15 +21,20 @@ Only a feature request, and only if you send one. Couch Remote has no accounts, 
 
 ## Third parties
 
-Couch Remote uses no third-party code or SDKs, and shares nothing with anyone. The only outside services are Apple's own: the App Store for purchases, and iCloud for feature requests you choose to send.
+Couch Remote uses no third-party code or SDKs, and shares nothing with anyone. The only outside services are Apple's App Store for purchases and iCloud for feature requests you choose to send, and GitHub for the Mac app's update check (see above).
 
 ## Children
 
-Couch Remote does not collect personal information from anyone, including children.
+Couch Remote is not directed at children and does not ask anyone for personal information. The only personal information it can receive is an email address that someone chooses to add to a feature request. If you believe a child has sent one, contact the developer and it will be deleted.
 
 ## Deleting your data
 
-Apart from any feature requests you sent, everything is stored on your own devices. Use "Forget" on a paired Mac or iPhone in the apps, or delete the apps, to remove it.
+Apart from any feature requests you sent, everything is stored on your own devices.
+
+- **Pairings.** Use "Forget" on a paired Mac (in the iPhone app) or a paired iPhone (in the Mac app). This deletes the pairing key on that device.
+- **Keychain.** Pairing keys and the trial start date are kept in each device's Keychain, which iOS and macOS keep even after an app is deleted. That is why a reinstalled app still knows your Macs and your trial. Use "Forget" before deleting the app to remove the pairing keys. On a Mac, you can also delete the "com.adityakolte.couchremote" items in the Keychain Access app.
+- **Settings.** Preferences such as night mode are deleted with the app.
+- **Feature requests.** To have one deleted, contact the developer (see "Feature requests" above).
 
 ## Changes
 
