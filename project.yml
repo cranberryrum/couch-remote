@@ -42,6 +42,10 @@ schemes:
     archive:
       config: Release
 
+# In the project (not in any target) so Xcode can find the scheme's StoreKit configuration.
+fileGroups:
+  - StoreKit
+
 targets:
   RemoteMac:
     type: application

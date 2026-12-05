@@ -171,7 +171,7 @@ private struct TapeTicks: View {
 
 /// A small triangle at the top and bottom edge, pointing in at the selected mode.
 private struct Needle: Shape {
-    func path(in rect: CGRect) -> Path {
+    nonisolated func path(in rect: CGRect) -> Path {
         var path = Path()
         let w = rect.width, h: CGFloat = 5
         path.move(to: CGPoint(x: rect.midX - w / 2, y: rect.minY))

@@ -492,7 +492,7 @@ private struct UnpairPicture: View {
     }
 
     private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
+        nonisolated func path(in rect: CGRect) -> Path {
             Path { p in
                 p.move(to: CGPoint(x: rect.minX, y: rect.midY))
                 p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
