@@ -30,6 +30,7 @@ import Testing
         .system(.lockScreen), .openURL("https://example.com/path?q=1"),
         .clipboard(ClipboardPart(transferID: 9, index: 1, count: 3, bytes: Array("part ✂️".utf8))),
         .apps(.icon(bundleID: "com.apple.TV")), .appAction(.quit, bundleID: "com.apple.Music"),
+        .pointer(.size(tenths: 20)), .pointer(.find),
         .appData(AppDataPart(kind: .installed, transferID: 5, index: 0, count: 2, bytes: Array(repeating: 7, count: 40))),
     ]
 

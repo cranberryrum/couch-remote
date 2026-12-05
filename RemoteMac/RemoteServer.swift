@@ -42,6 +42,7 @@ final class RemoteServer {
     @ObservationIgnored private var clipboard = ClipboardAssembler()
     /// The app launcher's Mac half.
     @ObservationIgnored private let launcher = AppLauncher()
+    @ObservationIgnored private let pointerSize = PointerSize()
     @ObservationIgnored private let keepAwake = KeepAwake()
     @ObservationIgnored private let log = Logger(subsystem: "com.adityakolte.couchremote.mac", category: "server")
 
@@ -367,6 +368,7 @@ final class RemoteServer {
         injector.releaseAll()
         clipboard.reset()
         launcher.stop()
+        pointerSize.reset()
     }
 
     private func receive(on session: Session) {
@@ -435,6 +437,8 @@ final class RemoteServer {
             launcher.handle(request)
         case .appAction(let action, let bundleID):
             launcher.perform(action, bundleID: bundleID)
+        case .pointer(let command):
+            pointerSize.handle(command)
         case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing, .appData:
             break
         default:

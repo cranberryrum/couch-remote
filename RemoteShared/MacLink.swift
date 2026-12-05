@@ -66,6 +66,20 @@ final class MacLink {
         return link.fetched
     }
 
+    /// These apps' icons (PNG) from the Mac with `macID` (nil: the one used last). Whatever arrives
+    /// within the time limit; an app the Mac has no icon for is left out.
+    static func icons(_ bundleIDs: [String], on macID: UUID?) async throws -> [String: Data] {
+        let macs = SharedPairings.pairedMacs()
+        guard !bundleIDs.isEmpty,
+              let mac = macID.flatMap({ id in macs.first { $0.macID == id } }) ?? SharedPairings.defaultMac(),
+              let deviceID = SharedPairings.deviceID() else { return [:] }
+        let endpoint = try await find(mac)
+        let link = MacLink(mac: mac, deviceID: deviceID)
+        // A missing icon never arrives: keep what came when the time runs out.
+        try? await link.run(endpoint, job: .fetchIcons(Set(bundleIDs)), needsActions: true)
+        return link.fetchedIcons
+    }
+
     /// Set by the app: the installed apps it already has from `macID`, if connected to it.
     static var liveApps: ((_ macID: UUID) -> [MacApp]?)?
 
@@ -104,12 +118,14 @@ final class MacLink {
     private enum Job {
         case send([Message])
         case fetchApps
+        case fetchIcons(Set<String>)
     }
 
     private var job: Job = .send([])
     private var needsActions = false
     private var assembler = AppDataAssembler()
     private var fetched: [MacApp] = []
+    private var fetchedIcons: [String: Data] = [:]
 
     private init(mac: PairedMac, deviceID: UUID) {
         self.mac = mac
@@ -183,7 +199,13 @@ final class MacLink {
             switch job {
             case .send(let messages): finish(sending: messages)
             case .fetchApps: write(.apps(.watch))
+            case .fetchIcons(let ids): for id in ids { write(.apps(.icon(bundleID: id))) }
             }
+        case .appData(let part) where part.kind == .icon:
+            guard case .fetchIcons(let ids) = job, let bytes = assembler.add(part),
+                  let (bundleID, png) = AppIconData.decode(bytes) else { return }
+            fetchedIcons[bundleID] = Data(png)
+            if ids.isSubset(of: fetchedIcons.keys) { done.resume(.success(())) }
         case .appData(let part):
             guard case .fetchApps = job, let bytes = assembler.add(part), part.kind == .installed,
                   let apps = MacApp.decodeList(bytes) else { return }

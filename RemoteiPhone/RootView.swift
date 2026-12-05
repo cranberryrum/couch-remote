@@ -1,5 +1,6 @@
 import RemoteKit
 import SwiftUI
+import WidgetKit
 
 struct RootView: View {
     let client: RemoteClient
@@ -43,7 +44,8 @@ struct RootView: View {
         }
         .onAppear { if inSession { home.present(animated: false) } }
         .modifier(ProLifecycle(client: client, inSession: showsRemote, night: $night))
-        .modifier(PairingLinks(client: client))
+        .modifier(PairingLinks(client: client, home: home))
+        .modifier(WidgetSync(client: client))
         .proPresenter(client: client)
         .environment(\.theme, theme)
         .background(theme.background.ignoresSafeArea())
@@ -57,20 +59,74 @@ struct RootView: View {
 /// Pairing links opened from outside the app (the Camera app scanning the Mac's QR code).
 /// Same rule as "Pair another Mac": on the free plan, a second Mac is Pro. Re-pairing a Mac
 /// that's already listed is always allowed.
+///
+/// Also the widgets' links: `couchremote://remote?mac=…` opens the remote on that Mac (or the
+/// one used last), `couchremote://pro` the paywall.
 private struct PairingLinks: ViewModifier {
     let client: RemoteClient
+    let home: HomePull
     @Environment(ProStore.self) private var store
     @Environment(\.presentPro) private var presentPro
 
     func body(content: Content) -> some View {
         content.onOpenURL { url in
-            if let invite = PairingInvite(url: url), !store.isUnlocked,
+            if url.scheme == "couchremote", url.host == "remote" {
+                openRemote(url)
+            } else if url.scheme == "couchremote", url.host == "pro" {
+                presentPro(.paywall(.locked(.apps)))
+            } else if let invite = PairingInvite(url: url), !store.isUnlocked,
                !client.pairedMacs.isEmpty, client.mac(invite.macID) == nil {
                 presentPro(.paywall(.locked(.macs)))
             } else {
                 client.handle(url: url)
             }
         }
+    }
+
+    private func openRemote(_ url: URL) {
+        let asked = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "mac" }?.value.flatMap(UUID.init)
+        guard let id = asked.flatMap({ client.mac($0)?.macID }) ?? SharedPairings.defaultMac()?.macID ?? client.pairedMacs.first?.macID
+        else { return }
+        if store.isLocked(id, among: client.pairedMacs) {
+            presentPro(.paywall(.locked(.macs)))
+        } else if client.activeMac?.macID == id, client.isConnected {
+            home.present()
+        } else {
+            client.connectFromLink(id)
+        }
+    }
+}
+
+/// Keeps the widgets current: they can't see the app, so it tells them (through the shared
+/// Keychain) until when Pro is unlocked, and reloads them when that or the paired Macs change.
+private struct WidgetSync: ViewModifier {
+    let client: RemoteClient
+    @Environment(ProStore.self) private var store
+
+    private var proUntil: Date {
+        switch store.access {
+        case .trialNotStarted, .pro: .distantFuture
+        case .trial(let end): end
+        case .free: .distantPast
+        }
+    }
+
+    /// What the widgets show: each Mac's ID and name, and which was used last.
+    private var macsSignature: String {
+        client.pairedMacs.map { "\($0.macID)=\($0.displayName)" }.joined(separator: ",")
+            + "|" + (client.activeMac?.macID.uuidString ?? "")
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: proUntil, initial: true) { _, until in
+                SharedPairings.setProUntil(until)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            .onChange(of: macsSignature) { _, _ in
+                WidgetCenter.shared.reloadAllTimelines()
+            }
     }
 }
 

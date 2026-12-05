@@ -33,6 +33,7 @@ import Foundation
 ///     appData    0x13  u8 kind, u32 transfer, u16 index, u16 count, part (rest)   (protocol 4)
 ///                        kind 0 running / 1 installed: `MacApp.encodeList`; 2 icon: `AppIconData`
 ///     appAction  0x14  u8 action, utf8 bundle ID (rest)                 (protocol 4)
+///     pointer    0x15  u8 kind: 0 size + u8 tenths (10…40), 1 find      (protocol 4)
 ///
 /// `hello` and `welcome` start with the protocol version so a mismatch can be reported
 /// even when the rest of the layout has changed.
@@ -79,10 +80,15 @@ private enum Tag: UInt8 {
     case apps = 0x12
     case appData = 0x13
     case appAction = 0x14
+    case pointer = 0x15
 }
 
 private enum AppsRequestKind: UInt8 {
     case watch = 0, stopWatching = 1, icon = 2
+}
+
+private enum PointerKind: UInt8 {
+    case size = 0, find = 1
 }
 
 private enum CodePairingKind: UInt8 {
@@ -227,6 +233,15 @@ extension Message {
             w.u8(Tag.appAction.rawValue)
             w.u8(action.rawValue)
             w.append(Array(Message.truncated(bundleID, maxBytes: Message.maxBundleIDBytes).utf8))
+        case .pointer(let command):
+            w.u8(Tag.pointer.rawValue)
+            switch command {
+            case .size(let tenths):
+                w.u8(PointerKind.size.rawValue)
+                w.u8(min(max(tenths, Message.pointerSizeRange.lowerBound), Message.pointerSizeRange.upperBound))
+            case .find:
+                w.u8(PointerKind.find.rawValue)
+            }
         }
         return w.bytes
     }
@@ -344,6 +359,15 @@ extension Message {
         case .appAction:
             let action = try r.value(AppAction.self)
             self = try .appAction(action, bundleID: Self.bundleID(r.rest()))
+        case .pointer:
+            switch try r.value(PointerKind.self) {
+            case .size:
+                let tenths = try r.u8()
+                guard Message.pointerSizeRange.contains(tenths) else { throw .invalidValue }
+                self = .pointer(.size(tenths: tenths))
+            case .find:
+                self = .pointer(.find)
+            }
         }
         guard r.isAtEnd else { throw .trailingBytes }
     }

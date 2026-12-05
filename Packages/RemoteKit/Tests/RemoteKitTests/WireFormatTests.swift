@@ -50,6 +50,7 @@ private let samples: [Message] = [
     .appData(AppDataPart(kind: .icon, transferID: 3, index: 0, count: 1, bytes: [])),
     .appData(AppDataPart(kind: .running, transferID: .max, index: 4, count: 5, bytes: [1, 2, 3])),
     .appAction(.open, bundleID: "com.apple.Music"), .appAction(.quit, bundleID: "org.mozilla.firefox"),
+    .pointer(.size(tenths: 10)), .pointer(.size(tenths: 40)), .pointer(.find),
 ]
 
 @Suite struct WireFormatTests {
@@ -293,6 +294,16 @@ private let samples: [Message] = [
         }
         #expect(throws: WireError.invalidValue) { try Message(payload: [0x13, 0, 0, 0, 0, 1, 0, 1, 0, 1]) } // index ≥ count
         #expect(throws: WireError.invalidValue) { try Message(payload: [0x13, 5, 0, 0, 0, 1, 0, 0, 0, 1]) } // unknown kind
+    }
+
+    @Test func pointerMessagesEncodeAsDocumented() {
+        #expect(Message.pointer(.size(tenths: 25)).encoded() == [0x15, 0, 25])
+        #expect(Message.pointer(.find).encoded() == [0x15, 1])
+        // Out-of-range sizes are clamped when sent and refused when received.
+        #expect(Message.pointer(.size(tenths: 99)).encoded() == [0x15, 0, 40])
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x15, 0, 9]) }
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x15, 0, 41]) }
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x15, 2]) }
     }
 
     @Test func appListRoundTrips() throws {

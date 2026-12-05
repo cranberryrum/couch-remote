@@ -34,7 +34,7 @@ final class InputInjector {
         case .text(let text):
             type(text)
         case .hello, .welcome, .sleepTimer, .macStatus, .disconnect, .ping, .pong, .codePairing,
-             .system, .openURL, .clipboard, .apps, .appData, .appAction:
+             .system, .openURL, .clipboard, .apps, .appData, .appAction, .pointer:
             break // handled by the server
         }
     }

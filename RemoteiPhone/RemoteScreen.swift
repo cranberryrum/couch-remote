@@ -13,6 +13,8 @@ struct RemoteScreen: View {
     let home: HomePull
 
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(VolumeButtonsSetting.key) private var volumeButtons = true
     @State private var keyboardActive = false
     @State private var progress: CGFloat = 0
     @State private var echo: String?
@@ -46,8 +48,23 @@ struct RemoteScreen: View {
         .padding(.bottom, 8)
         .animation(Motion.quick, value: keyboardActive)
         .environment(\.keyEcho, say)
+        .background {
+            if catchesVolumeButtons {
+                VolumeButtonCatcher { up in
+                    idle.noteActivity()
+                    client.send(.media(up ? .volumeUp : .volumeDown))
+                    say(up ? "VOL +" : "VOL −")
+                }
+                .frame(width: 1, height: 1)
+            }
+        }
         .onChange(of: mode) { _, _ in clearEcho() }
         .onAppear { Haptics.prepare() }
+    }
+
+    /// Only while the remote is up, connected and in front: otherwise the buttons are the iPhone's.
+    private var catchesVolumeButtons: Bool {
+        volumeButtons && home.isPresented && client.isConnected && scenePhase == .active
     }
 
     /// Shows what a key just did on the tape, then the mode's name again.
@@ -112,6 +129,8 @@ private struct GlassDisplay: View {
     let home: HomePull
 
     @Environment(\.theme) private var theme
+    @AppStorage(AirMouseSetting.key) private var airMouse = false
+    @State private var pointing = false
 
     private var isReconnecting: Bool {
         if case .reconnecting = client.phase { return true }
@@ -123,7 +142,20 @@ private struct GlassDisplay: View {
         ZStack {
             theme.glass
             ScanLines()
-            TrackpadView(client: client, traceColor: theme.traceUIColor)
+            if airMouse {
+                AirPadView(client: client) { pointing = $0 }
+                    .onDisappear { pointing = false }
+                AimingReticle(pointing: pointing)
+                    .transition(.opacity)
+            } else {
+                TrackpadView(client: client, traceColor: theme.traceUIColor)
+            }
+        }
+        .animation(Motion.standard, value: airMouse)
+        .overlay(alignment: .bottomTrailing) {
+            AirSwitch(isOn: $airMouse)
+                .padding(.trailing, 8)
+                .padding(.bottom, 6)
         }
         .overlay(alignment: .top) {
             DisplayHeader(client: client, home: home)
@@ -145,6 +177,78 @@ private struct GlassDisplay: View {
         .animation(Motion.standard, value: isReconnecting)
         .clipShape(shape)
         .overlay(shape.strokeBorder(theme.line, lineWidth: 1))
+    }
+}
+
+/// The air mouse's face: a thin ring in the middle of the glass. Waiting, it's wide, dim and
+/// dashed; while you point it tightens, brightens and closes, with a dot at its centre.
+private struct AimingReticle: View {
+    let pointing: Bool
+
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                Circle()
+                    .strokeBorder(pointing ? theme.glassText : theme.glassDim.opacity(0.7),
+                                  style: StrokeStyle(lineWidth: 1, dash: pointing ? [] : [3, 5]))
+                    .frame(width: 96, height: 96)
+                    .scaleEffect(pointing || reduceMotion ? 1 : 1.25)
+                Circle()
+                    .fill(theme.glassText)
+                    .frame(width: 5, height: 5)
+                    .opacity(pointing ? 1 : 0)
+                    .scaleEffect(pointing || reduceMotion ? 1 : 0.4)
+            }
+            .frame(width: 120, height: 120)
+            Text(pointing ? "POINTING" : "HOLD TO POINT")
+                .font(Faces.label(10.5))
+                .tracking(1)
+                .foregroundStyle(pointing ? theme.glassText : theme.glassDim)
+                .contentTransition(.opacity)
+        }
+        // Tightens fast as you press; eases back out a touch slower when you let go.
+        .animation(pointing ? .spring(duration: 0.22, bounce: 0) : .easeOut(duration: 0.3), value: pointing)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// "● AIR" in the glass's corner: turns the air mouse on and off. The light is lit while it's on.
+private struct AirSwitch: View {
+    @Binding var isOn: Bool
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button {
+            Haptics.toggle()
+            isOn.toggle()
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(isOn ? theme.accent : theme.glassDim.opacity(0.35))
+                    .frame(width: 6, height: 6)
+                    .shadow(color: isOn ? theme.accent.opacity(0.7) : .clear, radius: 3)
+                Text("AIR")
+                    .font(Faces.label(10.5))
+                    .tracking(1)
+                    .foregroundStyle(isOn ? theme.glassText : theme.glassDim)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .overlay(Capsule().strokeBorder(isOn ? theme.glassText.opacity(0.35) : theme.glassDim.opacity(0.35), lineWidth: 1))
+            .animation(Motion.quick, value: isOn)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Air mouse")
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityHint("Point by moving your iPhone instead of sliding on the glass")
     }
 }
 
@@ -173,6 +277,11 @@ private struct DisplayHeader: View {
     @Environment(\.presentPro) private var presentPro
 
     @Environment(\.keyEcho) private var keyEcho
+    @AppStorage(VolumeButtonsSetting.key) private var volumeButtons = true
+    @AppStorage(AirMouseSetting.key) private var airMouse = false
+
+    /// Pointer sizes offered, in tenths.
+    private static let pointerSizes: [UInt8] = [10, 15, 20, 30, 40]
 
     /// The iPhone's clipboard onto the Mac's, then ⌘V. iOS may ask once to allow pasting.
     private func pasteOnMac() {
@@ -221,8 +330,23 @@ private struct DisplayHeader: View {
                 if client.macHasActions {
                     Button("Paste on Mac", systemImage: "doc.on.clipboard") { pasteOnMac() }
                     Button("Open Copied Link on Mac", systemImage: "safari") { openCopiedLink() }
+                    Button("Find Pointer", systemImage: "cursorarrow.rays") {
+                        client.findPointer()
+                        keyEcho("FINDING POINTER")
+                    }
+                    Picker(selection: Binding(get: { client.pointerSize }, set: { client.setPointerSize($0) })) {
+                        ForEach(Self.pointerSizes, id: \.self) { tenths in
+                            Text(tenths == 10 ? "As on the Mac" : "\(tenths / 10)\(tenths % 10 == 0 ? "" : ".\(tenths % 10)")×").tag(tenths)
+                        }
+                    } label: {
+                        Label("Pointer Size", systemImage: "cursorarrow")
+                    }
+                    .pickerStyle(.menu)
                     Divider()
                 }
+                Toggle("Air Mouse", systemImage: "gyroscope", isOn: $airMouse)
+                Toggle("Volume Buttons Control Mac", systemImage: "speaker.wave.2", isOn: $volumeButtons)
+                Divider()
                 Button("Disconnect", role: .destructive) { client.disconnect() }
             } label: {
                 HStack(spacing: 7) {

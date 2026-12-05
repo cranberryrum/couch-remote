@@ -57,6 +57,8 @@ enum Tuning {
     static let reconnectWindow: TimeInterval = 15
     /// After pairing, how long to wait for the new Mac to show up in Bonjour before giving up.
     static let pairConnectWindow: TimeInterval = 20
+    /// Opening the remote from a widget: how long to look for the Mac on the network.
+    static let linkConnectWindow: TimeInterval = 8
     /// A single connection attempt (TLS + hello/welcome) that takes longer than this is abandoned.
     static let connectAttemptTimeout: TimeInterval = 8
 

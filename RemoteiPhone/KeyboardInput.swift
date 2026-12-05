@@ -191,8 +191,18 @@ final class AccessoryBar: UIInputView {
     private let tick = UIImpactFeedbackGenerator(style: .light)
 
     init(onKey: @escaping (KeyCode) -> Void, onCommand: @escaping () -> Void, onDone: @escaping () -> Void) {
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .keyboard)
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 52), inputViewStyle: .default)
         autoresizingMask = .flexibleWidth
+        backgroundColor = .clear
+
+        // Its own dark tray, rounded like the keyboard under it: without one, the page behind
+        // shows through and the white keys vanish on the light theme.
+        let tray = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
+        tray.layer.cornerRadius = 20
+        tray.layer.cornerCurve = .continuous
+        tray.clipsToBounds = true
+        tray.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(tray)
 
         func button(_ symbol: String, _ label: String, reuse: UIButton? = nil, action: @escaping () -> Void) -> UIButton {
             let button = reuse ?? UIButton(type: .custom)
@@ -200,12 +210,15 @@ final class AccessoryBar: UIInputView {
             if symbol == "esc" {
                 // Apple's escape symbol reads as "refresh"; the key's own word is clearer.
                 var title = AttributedString("esc")
-                title.font = .systemFont(ofSize: 17, weight: .semibold)
+                title.font = .systemFont(ofSize: 16, weight: .semibold)
                 config.attributedTitle = title
+                config.titleLineBreakMode = .byClipping
             } else {
                 config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
             }
             config.baseForegroundColor = .white
+            // The default padding leaves too little room in an eighth of the width: "esc" wrapped.
+            config.contentInsets = .zero
             config.background.cornerRadius = 10
             button.configuration = config
             button.accessibilityLabel = label
@@ -230,12 +243,16 @@ final class AccessoryBar: UIInputView {
         stack.distribution = .fillEqually
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        tray.contentView.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            tray.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 6),
+            tray.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -6),
+            tray.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            tray.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+            stack.leadingAnchor.constraint(equalTo: tray.contentView.leadingAnchor, constant: 4),
+            stack.trailingAnchor.constraint(equalTo: tray.contentView.trailingAnchor, constant: -4),
+            stack.topAnchor.constraint(equalTo: tray.contentView.topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: tray.contentView.bottomAnchor, constant: -2),
         ])
         tick.prepare()
     }

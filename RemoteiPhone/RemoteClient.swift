@@ -51,6 +51,9 @@ final class RemoteClient {
     /// A newer Mac app the Mac told us about (it checks; the phone never does). Kept after the
     /// link ends so My Macs can mention it.
     private(set) var macUpdate: (macName: String, version: String)?
+    /// How big the Mac's pointer is while connected, in tenths (`Message.pointerSizeRange`).
+    /// Kept on the phone and sent to each Mac as it connects.
+    private(set) var pointerSize: UInt8 = RemoteClient.savedPointerSize
     /// One-line message for the My Macs screen (why we ended up there, what to do).
     var notice: String?
 
@@ -182,6 +185,12 @@ final class RemoteClient {
         begin(id, window: 0, resuming: false)
     }
 
+    /// From a widget or link, likely right after launch: the Mac may not be on Bonjour yet, so
+    /// keep looking for a few seconds before giving up.
+    func connectFromLink(_ id: UUID) {
+        begin(id, window: Tuning.linkConnectWindow, resuming: false)
+    }
+
     /// Manual disconnect: back to My Macs, and stay there.
     func disconnect() {
         abandonPendingPairing()
@@ -262,6 +271,25 @@ final class RemoteClient {
 
     /// Puts `text` on the Mac's clipboard (in parts if long). False when it's over
     /// `Message.maxClipboardBytes`; nothing is sent then.
+    func setPointerSize(_ tenths: UInt8) {
+        let range = Message.pointerSizeRange
+        pointerSize = min(max(tenths, range.lowerBound), range.upperBound)
+        UserDefaults.standard.set(Int(pointerSize), forKey: Self.pointerSizeKey)
+        if macHasActions { send(.pointer(.size(tenths: pointerSize))) }
+    }
+
+    /// Blows the Mac's pointer up for a moment, so you can spot it.
+    func findPointer() {
+        if macHasActions { send(.pointer(.find)) }
+    }
+
+    private static let pointerSizeKey = "macPointerSizeTenths"
+    private static var savedPointerSize: UInt8 {
+        let saved = UserDefaults.standard.integer(forKey: pointerSizeKey)
+        let range = Message.pointerSizeRange
+        return Message.pointerSizeRange.contains(UInt8(clamping: saved)) ? UInt8(clamping: saved) : range.lowerBound
+    }
+
     @discardableResult
     func sendToMacClipboard(_ text: String) -> Bool {
         guard let messages = Message.clipboardMessages(for: text, transferID: .random(in: .min ... .max)) else { return false }
@@ -526,6 +554,9 @@ final class RemoteClient {
             phase = .connected(macID)
             SharedPairings.setLastMac(macID)
             apps.connected()
+            if macHasActions, pointerSize != Message.pointerSizeRange.lowerBound {
+                send(.pointer(.size(tenths: pointerSize)))
+            }
             startPinging(macID)
         case .pong(let timestamp):
             let now = Self.now()

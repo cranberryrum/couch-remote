@@ -11,6 +11,7 @@ nonisolated enum SharedPairings {
     static let deviceIDAccount = "deviceID"
     static let macsAccount = "pairedMacs"
     static let lastMacAccount = "lastMac"
+    static let proUntilAccount = "proUntil"
 
     static var store: KeychainSecretStore { KeychainSecretStore(service: service, accessGroup: accessGroup) }
 
@@ -36,5 +37,18 @@ nonisolated enum SharedPairings {
     static func defaultMac() -> PairedMac? {
         let macs = pairedMacs()
         return lastMacID().flatMap { id in macs.first { $0.macID == id } } ?? macs.first
+    }
+
+    /// Until when Pro is unlocked, written by the app whenever it changes, for the widgets: far
+    /// future for a purchase, the trial's end during the trial, the past on the free plan.
+    static func proUntil() -> Date {
+        store.read(proUntilAccount).flatMap { String(data: $0, encoding: .utf8) }.flatMap(Double.init)
+            .map(Date.init(timeIntervalSince1970:)) ?? .distantPast
+    }
+
+    static func setProUntil(_ date: Date) {
+        let value = Data(String(date.timeIntervalSince1970).utf8)
+        guard store.read(proUntilAccount) != value else { return }
+        try? store.write(value, account: proUntilAccount)
     }
 }

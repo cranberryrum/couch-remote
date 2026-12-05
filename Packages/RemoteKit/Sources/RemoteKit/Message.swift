@@ -81,6 +81,16 @@ public enum SystemAction: UInt8, Sendable, CaseIterable {
     case shutDown = 4
 }
 
+/// The Mac's pointer, made easier to see from across the room (protocol 4).
+public enum PointerCommand: Sendable, Equatable {
+    /// Make the pointer this many tenths of normal size while the phone is connected:
+    /// `pointerSizeRange`, where the lowest means "as the Mac has it". The Mac never makes it smaller
+    /// than its own Accessibility setting, and puts that back when the phone goes.
+    case size(tenths: UInt8)
+    /// Briefly blow the pointer up, like shaking the mouse.
+    case find
+}
+
 /// One piece of text for the Mac's clipboard (protocol 4). Text too long for one frame is cut
 /// into parts of raw UTF-8 (see `clipboardMessages(for:transferID:)`), sent in order, and joined
 /// by `ClipboardAssembler`. A part may end inside a character; only the joined bytes are decoded.
@@ -171,6 +181,8 @@ public enum Message: Sendable, Equatable {
     case appData(AppDataPart)
     /// Phone → Mac (protocol 4): open, hide or quit an app.
     case appAction(AppAction, bundleID: String)
+    /// Phone → Mac (protocol 4): pointer size, or find the pointer.
+    case pointer(PointerCommand)
 }
 
 extension Message {
@@ -192,13 +204,16 @@ extension Message {
         version >= minimumPeerVersion
     }
 
-    /// The first version with `system`, `openURL`, `clipboard` and the app launcher. An older Mac skips them without
+    /// The first version with `system`, `openURL`, `clipboard`, the app launcher and `pointer`. An older Mac skips them without
     /// a word, so the phone hides those controls until the Mac says (in `welcome`) it has them.
     public static let macActionsVersion: UInt8 = 4
 
     public static func peerHasMacActions(_ version: UInt8?) -> Bool {
         (version ?? 0) >= macActionsVersion
     }
+
+    /// Pointer sizes in tenths: 1× (the Mac's own) to 4× (macOS's largest).
+    public static let pointerSizeRange: ClosedRange<UInt8> = 10...40
 
     public static let maxNameLength = 64
     public static let maxTextBytes = 200

@@ -7,6 +7,9 @@ struct RemoteWidgetsBundle: WidgetBundle {
     var body: some Widget {
         MacCommandControl()
         MacAppControl()
+        RemoteWidget()
+        MacKeyWidget()
+        MacAppsWidget()
     }
 }
 
