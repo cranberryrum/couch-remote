@@ -171,20 +171,6 @@ struct ProShowcase: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Text(String(format: "%02d / %02d", page + 1, features.count))
-                    .font(Faces.label(10))
-                    .tracking(1)
-                    .foregroundStyle(dim)
-                    .contentTransition(.numericText())
-                Spacer(minLength: 0)
-                ForEach(features.indices, id: \.self) { i in
-                    Capsule()
-                        .fill(i == page ? ink : dim.opacity(0.5))
-                        .frame(width: i == page ? 16 : 5, height: 3)
-                }
-            }
-
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 FeatureScene(feature: feature, tick: Int(context.date.timeIntervalSinceReferenceDate), ink: ink, dim: dim, animate: !reduceMotion)
                     .id(page)
@@ -256,12 +242,9 @@ struct FeatureScene: View {
             let live = tick % 3
             HStack(spacing: 26) {
                 ForEach(Array(["laptopcomputer", "macmini", "desktopcomputer"].enumerated()), id: \.offset) { i, symbol in
-                    VStack(spacing: 10) {
-                        Image(systemName: symbol)
-                            .font(.system(size: 34, weight: .light))
-                            .frame(height: 40, alignment: .bottom)
-                        LED(color: i == live ? theme.good : dim)
-                    }
+                    Image(systemName: symbol)
+                        .font(.system(size: 34, weight: .light))
+                        .frame(height: 40, alignment: .bottom)
                     .foregroundStyle(ink)
                     .opacity(i == live ? 1 : 0.35)
                     .scaleEffect(i == live ? 1.06 : 1)
@@ -336,11 +319,12 @@ struct FeatureScene: View {
 
 /// Where you stand with Pro, for a shelf's title line: a light and a word.
 struct ProStatusTag: View {
+    var light = true
     @Environment(ProStore.self) private var store
     @Environment(\.theme) private var theme
 
     var body: some View {
-        StatusTag(text: text, color: color)
+        StatusTag(text: text, color: color, light: light)
     }
 
     private var text: String {
@@ -510,14 +494,21 @@ private struct ProPresenter: ViewModifier {
             .fullScreenCover(item: Binding(get: { sheet?.isPaywall == true ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
                 sheetView(for: item)
             }
+            // onDismiss doesn't always fire (a StoreKit alert over the paywall can swallow it), so a
+            // closed slot also shows what's queued. showNext clears the queue, so it runs once.
+            .onChange(of: sheet?.id) { _, id in
+                if id == nil { showNext(after: .milliseconds(650)) }
+            }
     }
 
-    private func showNext() {
+    private func showNext() { showNext(after: .milliseconds(350)) }
+
+    private func showNext(after delay: Duration) {
         if let queued = next {
             next = nil
             Task {
-                try? await Task.sleep(for: .milliseconds(350))
-                sheet = queued
+                try? await Task.sleep(for: delay)
+                if sheet == nil { sheet = queued }
             }
         }
     }

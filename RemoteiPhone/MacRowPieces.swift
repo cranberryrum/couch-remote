@@ -285,11 +285,13 @@ struct StatusTag: View {
     let text: String
     let color: Color
     var blinking = false
+    /// Off for a plain word, where a light would only be decoration (the paywall).
+    var light = true
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 7) {
-            LED(color: color, blinking: blinking)
+            if light { LED(color: color, blinking: blinking) }
             Text(text)
                 .font(Faces.label(10.5))
                 .tracking(1)

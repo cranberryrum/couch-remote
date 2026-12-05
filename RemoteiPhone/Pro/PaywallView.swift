@@ -36,6 +36,15 @@ struct PaywallView: View {
             }
         }
         .background(theme.sheetBackground)
+        // Scrolled content fades out under the status bar and the close button.
+        .overlay(alignment: .top) {
+            LinearGradient(stops: [.init(color: theme.sheetBackground, location: 0.55),
+                                   .init(color: theme.sheetBackground.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 64)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
         .overlay(alignment: .topTrailing) { closeButton }
         .task {
             try? await Task.sleep(for: .milliseconds(60))
@@ -60,6 +69,7 @@ struct PaywallView: View {
                 .foregroundStyle(theme.secondary)
                 .frame(width: 30, height: 30)
                 .background(KeyFace(pressed: false, radius: 15, outlined: true))
+                .shadow(color: .black.opacity(theme.night ? 0.4 : 0.08), radius: 6, y: 2)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -77,35 +87,28 @@ struct PaywallView: View {
     // MARK: Offer
 
     private var offer: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 22) {
-                    header
-                        .id("top")
-                        .reveal(shown, order: 0, reduceMotion: reduceMotion)
-                    features { index in
-                        held = true
-                        withAnimation(Motion.easeOut(0.32)) { page = index }
-                        withAnimation(.spring(duration: 0.5, bounce: 0)) { proxy.scrollTo("top", anchor: .top) }
-                    }
+        ScrollView {
+            VStack(spacing: 22) {
+                header
+                    .reveal(shown, order: 0, reduceMotion: reduceMotion)
+                features
                     .reveal(shown, order: 1, reduceMotion: reduceMotion)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 56)
-                .padding(.bottom, 24)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+            .padding(.horizontal, 16)
+            .padding(.top, 56)
+            .padding(.bottom, 16)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Shelf(title: "Your plan", innerRadius: Radius.card) {
-                ProStatusTag()
-            } content: {
-                ProShowcase(page: $page, held: $held)
-            }
+            // The display on its tray, with no label: the headline below says where you stand.
+            ProShowcase(page: $page, held: $held)
+                .padding(6)
+                .background(theme.line.opacity(theme.night ? 1 : 0.45),
+                            in: RoundedRectangle(cornerRadius: Radius.card + 6, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(headline)
                     .font(.title2.bold())
@@ -136,115 +139,88 @@ struct PaywallView: View {
         }
     }
 
-    /// One short line, only when it adds something the status light doesn't say.
+    /// One short line under the headline: where you stand, or what the deal is.
     private var subheadline: String? {
         switch store.access {
         case .trialNotStarted: return "Starts when you first connect. No payment needed."
-        case .trial(let end): return "Ends \(end.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))."
-        default: return context == .trialEnded ? "Keep Pro, or carry on free." : nil
+        case .trial(let end): return "Your trial ends \(end.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))."
+        default:
+            return context == .trialEnded
+                ? "Keep Pro for good, or carry on with the free remote."
+                : "Pay once. No subscription, no account."
         }
     }
 
-    /// Each feature is a row you can tap to play it on the display.
-    private func features(show: @escaping (Int) -> Void) -> some View {
+    /// What Pro adds, as a plain list: the display above plays each one by itself.
+    private var features: some View {
         VStack(spacing: 14) {
             Shelf("What Pro adds") {
                 Card {
                     ForEach(Array(ProFeature.allCases.enumerated()), id: \.element.id) { index, feature in
                         if index > 0 { RowDivider() }
-                        Button { show(index) } label: {
-                            HStack(spacing: 0) {
-                                ProFeatureRow(feature: feature, compact: true)
-                                LED(color: page == index ? theme.good : .clear)
-                            }
+                        ProFeatureRow(feature: feature)
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(IconButtonStyle())
+                            .padding(.vertical, 12)
                     }
                 }
             }
-            Shelf("Always free") {
-                Card {
-                    Text(ProFeature.freeSummary)
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                }
-            }
+            (Text("Always free: ").fontWeight(.semibold).foregroundStyle(theme.foreground)
+             + Text(ProFeature.freeSummary.prefix(1).lowercased() + ProFeature.freeSummary.dropFirst()))
+                .font(.footnote)
+                .foregroundStyle(theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
         }
     }
 
     // MARK: Footer
 
+    /// Kept short: the button with the price, then one line of small links.
     private var footer: some View {
-        VStack(spacing: 14) {
-            VStack(spacing: 10) {
-                // The same titled tray as every other group: what it is on the left, the price on the right.
-                Shelf(title: "One time · No subscription", innerRadius: KeyMetrics.keyRadius, inset: KeyMetrics.gap) {
-                    if let price = store.price(selected) {
-                        Text(price)
-                            .font(Faces.label(12).weight(.semibold))
-                            .foregroundStyle(theme.foreground)
-                            .monospacedDigit()
+        VStack(spacing: 10) {
+            Button {
+                Task {
+                    // Set first: the purchase unlocks Pro before it returns, and the
+                    // "owned" page mustn't flash up behind the closing paywall.
+                    justBought = true
+                    if await store.purchase(selected) {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        // The paywall steps aside for a thank-you sheet (queued, so it
+                        // rises once the paywall has gone).
+                        presentPro(.purchased)
+                        dismiss()
                     } else {
-                        ProgressView().controlSize(.mini)
+                        justBought = false
                     }
-                } content: {
-                    Button {
-                        Task {
-                            // Set first: the purchase unlocks Pro before it returns, and the
-                            // "owned" page mustn't flash up behind the closing paywall.
-                            justBought = true
-                            if await store.purchase(selected) {
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                // The paywall steps aside for a thank-you sheet (queued, so it
-                                // rises once the paywall has gone).
-                                presentPro(.purchased)
-                                dismiss()
-                            } else {
-                                justBought = false
-                            }
-                        }
-                    } label: {
-                        if store.purchaseInFlight != nil {
-                            ProgressView().tint(theme.night ? Color(hex: 0x161617) : .white)
-                        } else {
-                            Text(ctaTitle)
-                        }
-                    }
-                    .buttonStyle(ProButtonStyle(tray: false))
-                    .disabled(store.price(selected) == nil || store.purchaseInFlight != nil)
                 }
-
-                if store.productsFailed {
-                    Button("Couldn't reach the App Store. Try again") {
-                        Task { await store.loadProducts() }
-                    }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(theme.accent)
+            } label: {
+                if store.purchaseInFlight != nil {
+                    ProgressView().tint(theme.night ? Color(hex: 0x161617) : .white)
+                } else if let price = store.price(selected) {
+                    Text("Unlock Pro · \(price)").monospacedDigit()
+                } else {
+                    Text("Unlock Pro")
                 }
+            }
+            .buttonStyle(ProButtonStyle(tray: false))
+            .disabled(store.price(selected) == nil || store.purchaseInFlight != nil)
 
-                Text(ctaNote)
-                    .font(.caption)
-                    .foregroundStyle(theme.secondary)
-                    .multilineTextAlignment(.center)
+            if store.productsFailed {
+                Button("Couldn't reach the App Store. Try again") {
+                    Task { await store.loadProducts() }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.accent)
             }
 
-            if showsContinueFree {
-                Button("Continue with Free") { close() }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(theme.foreground)
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .contentShape(Rectangle())
-                    .buttonStyle(IconButtonStyle())
-            }
-
-            HStack(spacing: 18) {
-                Button(restoring ? "Restoring…" : "Restore purchases") {
+            HStack(spacing: 14) {
+                if showsContinueFree {
+                    Button("Continue free") { close() }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(theme.foreground)
+                }
+                Button(restoring ? "Restoring…" : "Restore") {
                     restoring = true
                     Task {
                         _ = await store.restore()
@@ -255,15 +231,14 @@ struct PaywallView: View {
                 Link("Terms", destination: Legal.terms)
                 Link("Privacy", destination: Legal.privacy)
             }
-            .font(Faces.label(10))
-            .tracking(0.6)
-            .textCase(.uppercase)
+            .font(.footnote)
             .foregroundStyle(theme.secondary)
-            .frame(minHeight: 24)
+            .buttonStyle(IconButtonStyle())
+            .frame(minHeight: 30)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 60)
-        .padding(.bottom, 6)
+        .padding(.top, 18)
+        .padding(.bottom, 2)
         .background(alignment: .top) { FooterVeil(color: theme.sheetBackground) }
     }
 
@@ -272,10 +247,6 @@ struct PaywallView: View {
         return context == .trialEnded
     }
 
-    private var ctaTitle: String { "Unlock Pro" }
-
-    private var ctaNote: String { "Yours for good, on all your devices." }
-
     // MARK: Already Pro
 
     private func owned(_ source: ProSource) -> some View {
@@ -283,7 +254,7 @@ struct PaywallView: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 18) {
                     Shelf(title: "Your plan", innerRadius: Radius.card) {
-                        ProStatusTag()
+                        ProStatusTag(light: false)
                     } content: {
                         ProDisplay()
                     }
@@ -306,7 +277,10 @@ struct PaywallView: View {
                             if index > 0 { RowDivider() }
                             HStack(spacing: 0) {
                                 ProFeatureRow(feature: feature, compact: true)
-                                LED(color: theme.good)
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(theme.good)
+                                    .accessibilityHidden(true)
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)

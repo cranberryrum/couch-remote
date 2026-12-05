@@ -188,10 +188,12 @@ final class ProStore {
                 self?.now = Date()
             }
         }
+        // Prices load on their own: the original-download check can stall on a fresh install
+        // (it talks to the App Store and may wait on the account), and the paywall needs a price.
+        Task { await loadProducts() }
         Task {
             await checkOriginalPurchase()
             await refreshEntitlements()
-            await loadProducts()
         }
     }
 
@@ -276,6 +278,7 @@ final class ProStore {
 
     @discardableResult
     func purchase(_ plan: Plan) async -> Bool {
+        if products[plan] == nil { await loadProducts() }
         guard let product = products[plan] else {
             purchaseError = "The App Store didn't answer. Check your connection and try again."
             return false
