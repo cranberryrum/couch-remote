@@ -137,6 +137,7 @@ struct MyMacsView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 8)
+        .readableColumn()
         .getMacAppSheet(isPresented: $showGetMac, theme: theme)
         .aboutSheet(isPresented: $showAbout, theme: theme)
         .sheet(isPresented: $showScanner) {

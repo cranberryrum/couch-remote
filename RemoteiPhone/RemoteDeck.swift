@@ -198,8 +198,9 @@ struct DeckPages: View {
     let progress: CGFloat
     @Binding var keyboardActive: Bool
     @Binding var night: Bool
+    /// The keys' height: the iPhone's 136, taller on iPad where there's room.
+    var height: CGFloat = 136
 
-    private static let height: CGFloat = 136
     private static let pageGap: CGFloat = 8
 
     /// Restart or Shut Down waiting for the confirmation dialog.
@@ -218,7 +219,7 @@ struct DeckPages: View {
                     ForEach(DeckMode.allCases) { mode in
                         let distance = progress - CGFloat(mode.rawValue)
                         page(mode)
-                            .frame(width: width, height: Self.height)
+                            .frame(width: width, height: height)
                             .opacity(1 - min(1, abs(distance)) * 0.5)
                             // Only the page in the window takes touches and VoiceOver focus.
                             .allowsHitTesting(abs(distance) < 0.5)
@@ -226,9 +227,9 @@ struct DeckPages: View {
                     }
                 }
                 .offset(x: -progress * (width + Self.pageGap))
-                .frame(width: width, height: Self.height, alignment: .leading)
+                .frame(width: width, height: height, alignment: .leading)
             }
-            .frame(height: Self.height)
+            .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: KeyMetrics.keyRadius, style: .continuous))
         }
         .onChange(of: onAppsPage, initial: true) { _, on in

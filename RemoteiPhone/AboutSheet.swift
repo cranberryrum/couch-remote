@@ -138,7 +138,7 @@ extension View {
         sheet(isPresented: isPresented) {
             AboutSheet()
                 .environment(\.theme, theme)
-                .presentationDetents([.fraction(0.68), .large])
+                .sheetDetents([.fraction(0.68), .large])
                 .presentationDragIndicator(.visible)
                 .sheetCorners()
                 .presentationBackground(theme.sheetBackground)

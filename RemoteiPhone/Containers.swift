@@ -67,3 +67,17 @@ struct RowDivider: View {
             .padding(.leading, 52)
     }
 }
+
+extension View {
+    /// iPad: a centred column at a readable width rather than content stretched edge to edge.
+    /// No effect on iPhone, which is narrower than the column.
+    func readableColumn() -> some View {
+        frame(maxWidth: 640).frame(maxWidth: .infinity)
+    }
+
+    /// Sheet heights for iPhone. On iPad a sheet is a centred form sheet, and a part-height detent
+    /// only crops it, so there it takes the form sheet's full height.
+    func sheetDetents(_ detents: Set<PresentationDetent>) -> some View {
+        presentationDetents(UIDevice.current.userInterfaceIdiom == .pad ? [.large] : detents)
+    }
+}

@@ -351,7 +351,7 @@ private struct SetupHelpSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(theme.sheetBackground)
-        .presentationDetents([.fraction(0.7), .large])
+        .sheetDetents([.fraction(0.7), .large])
         .presentationDragIndicator(.visible)
         .sheetCorners()
         .presentationBackground(theme.sheetBackground)

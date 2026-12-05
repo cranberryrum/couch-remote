@@ -602,7 +602,12 @@ enum ProSheet: Identifiable {
 
 extension ProSheet {
     var isDebug: Bool { if case .debug = self { true } else { false } }
-    var isPaywall: Bool { if case .paywall = self { true } else { false } }
+    var isFullScreen: Bool {
+        switch self {
+        case .paywall, .remotePreview: true
+        default: false
+        }
+    }
 }
 
 enum PaywallContext: Identifiable, Equatable {
@@ -649,11 +654,11 @@ private struct ProPresenter: ViewModifier {
             .environment(\.presentPro) { requested in
                 if sheet == nil { sheet = requested } else { next = requested }
             }
-            // The paywall takes the whole screen; everything else is a sheet.
-            .sheet(item: Binding(get: { sheet?.isPaywall == false ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
+            // The paywall (and the debug remote) take the whole screen; everything else is a sheet.
+            .sheet(item: Binding(get: { sheet?.isFullScreen == false ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
                 sheetView(for: item)
             }
-            .fullScreenCover(item: Binding(get: { sheet?.isPaywall == true ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
+            .fullScreenCover(item: Binding(get: { sheet?.isFullScreen == true ? sheet : nil }, set: { sheet = $0 }), onDismiss: showNext) { item in
                 sheetView(for: item)
             }
             // onDismiss doesn't always fire (a StoreKit alert over the paywall can swallow it), so a
@@ -714,13 +719,13 @@ private struct ProSheetContent: View {
                     .presentationDetents([.large])
             case .purchased:
                 PurchasedSheet()
-                    .presentationDetents([.medium, .large])
+                    .sheetDetents([.medium, .large])
             case .earlySupporter:
                 EarlySupporterSheet()
-                    .presentationDetents([.medium, .large])
+                    .sheetDetents([.medium, .large])
             case .chooseFreeMac(let macs):
                 FreeMacPicker(macs: macs)
-                    .presentationDetents([.medium, .large])
+                    .sheetDetents([.medium, .large])
             case .debug:
                 DebugPanel(client: client)
                     .presentationDetents([.large])
@@ -797,10 +802,15 @@ private struct RemotePreview: View {
     @AppStorage("nightMode") private var night = false
     @State private var idle = IdleManager()
     @State private var home = HomePull()
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         RemoteScreen(client: client, idle: idle, night: $night, home: home)
-            .padding(.top, 20)
+            .overlay(alignment: .topTrailing) {
+                Button("Done") { dismiss() }
+                    .font(.headline)
+                    .padding(.horizontal, 20)
+            }
             .environment(\.theme, Theme(night: night))
             .background(Theme(night: night).background)
             .preferredColorScheme(Theme(night: night).colorScheme)

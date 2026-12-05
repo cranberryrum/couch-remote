@@ -21,32 +21,98 @@ struct RemoteScreen: View {
     @State private var echo: String?
     @State private var echoTask: Task<Void, Never>?
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The size of the app's window, which the keyboard doesn't change.
+    /// Seeded from the window so the first frame already has the right layout.
+    @State private var space: CGSize = RemoteScreen.windowSize ?? .zero
+
+    private static var windowSize: CGSize? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?
+            .keyWindow?.bounds.size
+    }
+
     private var mode: Int { Int(progress.rounded()) }
 
-    var body: some View {
-        VStack(spacing: 10) {
-            Grabber(home: home)
+    /// How the remote is laid out for the space it has.
+    private enum Layout {
+        /// iPhone, or a narrow iPad window: display on top, keys below.
+        case phone
+        /// iPad upright: the same, with room for taller keys.
+        case tall
+        /// iPad sideways: display and keys side by side.
+        case wide
 
-            GlassDisplay(client: client, home: home)
+        static let columnWidth: CGFloat = 340
 
-            // Typing swaps the tape and keys for one strip of glass above the keyboard; putting the
-            // keyboard away brings them back where they were.
-            if keyboardActive {
-                KeyboardInputView(client: client, isActive: $keyboardActive, onActivity: idle.noteActivity)
-                    .frame(height: 50)
-                    .padding(.horizontal, 2)
-                    .transition(.opacity)
-            } else {
-                VStack(spacing: 10) {
-                    ModeTape(progress: $progress, echo: echo)
-                        .padding(.horizontal, 2)
-                    DeckPages(client: client, progress: progress, keyboardActive: $keyboardActive, night: $night)
-                }
+        init(size: CGSize, sizeClass: UserInterfaceSizeClass?) {
+            if sizeClass != .regular { self = .phone }
+            else if size.width > size.height, size.width >= 700 { self = .wide }
+            else { self = .tall }
+        }
+    }
+
+    /// The tape and the keys, or while typing one strip of glass above the keyboard; putting the
+    /// keyboard away brings them back where they were.
+    @ViewBuilder
+    private func controls(deckHeight: CGFloat) -> some View {
+        if keyboardActive {
+            KeyboardInputView(client: client, isActive: $keyboardActive, onActivity: idle.noteActivity)
+                .frame(height: 50)
+                .padding(.horizontal, 2)
                 .transition(.opacity)
+        } else {
+            VStack(spacing: 10) {
+                ModeTape(progress: $progress, echo: echo)
+                    .padding(.horizontal, 2)
+                DeckPages(client: client, progress: progress, keyboardActive: $keyboardActive, night: $night, height: deckHeight)
+            }
+            .transition(.opacity)
+        }
+    }
+
+    var body: some View {
+        let layout = Layout(size: space, sizeClass: sizeClass)
+        Group {
+            switch layout {
+            case .phone:
+                VStack(spacing: 10) {
+                    Grabber(home: home)
+                    GlassDisplay(client: client, home: home)
+                    controls(deckHeight: 136)
+                }
+                .padding(.horizontal, 12)
+            case .tall:
+                // iPad upright: the same stack, with taller keys.
+                VStack(spacing: 12) {
+                    Grabber(home: home)
+                    GlassDisplay(client: client, home: home)
+                    controls(deckHeight: 184)
+                }
+                .padding(.horizontal, 20)
+            case .wide:
+                // iPad sideways: like a laptop, the trackpad on the left and the keys beside it,
+                // low down where the thumbs are.
+                VStack(spacing: 10) {
+                    Grabber(home: home)
+                    HStack(alignment: .bottom, spacing: 14) {
+                        GlassDisplay(client: client, home: home)
+                        controls(deckHeight: 220)
+                            .frame(width: Layout.columnWidth)
+                    }
+                }
+                .padding(.horizontal, 20)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.bottom, layout == .phone ? 8 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The layout follows the window, not the space the keyboard leaves: otherwise bringing up
+        // the keyboard on an upright iPad would flip the remote sideways mid-sentence. The window
+        // keeps its size when the keyboard rises, and tracks rotation, Split View and Stage Manager.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            space = Self.windowSize ?? size
+        }
         .animation(Motion.quick, value: keyboardActive)
         .environment(\.keyEcho, say)
         .background {

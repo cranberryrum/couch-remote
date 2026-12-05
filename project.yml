@@ -127,8 +127,14 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        # iPhone: portrait only. iPad: every orientation, Split View and Stage Manager.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: Couch Remote connects to your Mac on the local network to control it.
         NSCameraUsageDescription: Couch Remote scans the QR code on your Mac to pair with it.
         # Only standard system TLS; declared once so App Store Connect doesn't ask on every build.
@@ -147,7 +153,7 @@ targets:
         # Build 13 is the first with the Pro trial; ProStore.firstPaidBuild must match it.
         MARKETING_VERSION: "0.4.0"
         CURRENT_PROJECT_VERSION: "13"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
 
@@ -182,7 +188,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.adityakolte.couchremote.ios.widgets
         MARKETING_VERSION: "0.4.0"
         CURRENT_PROJECT_VERSION: "13"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
 
   # "Couch Remote" in the share sheet: open a link on the Mac, or copy text to it.
   RemoteShare:
@@ -219,4 +225,4 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.adityakolte.couchremote.ios.share
         MARKETING_VERSION: "0.4.0"
         CURRENT_PROJECT_VERSION: "13"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"

@@ -107,6 +107,7 @@ struct PaywallView: View {
             .padding(.horizontal, 16)
             .padding(.top, 56)
             .padding(.bottom, 16)
+            .readableColumn()
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
@@ -249,6 +250,7 @@ struct PaywallView: View {
         .padding(.horizontal, 16)
         .padding(.top, 18)
         .padding(.bottom, 2)
+        .readableColumn()
         .background(alignment: .top) { FooterVeil(color: theme.sheetBackground) }
     }
 
@@ -308,6 +310,7 @@ struct PaywallView: View {
             .padding(.horizontal, 16)
             .padding(.top, 56)
             .padding(.bottom, 24)
+            .readableColumn()
         }
         .scrollBounceBehavior(.basedOnSize)
     }
