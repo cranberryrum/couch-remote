@@ -104,6 +104,37 @@ don't have to hunt for the catch. Desktop switching and the code pairing need Ma
 - Review note: "The 7-day trial starts on the first connection to a Mac and is local to the device. No account or server. Pro is a one-time unlock."
 - Family Sharing: your call. Recommended on: it costs little and reads as generous
 
+## App Privacy (App Store Connect → App Privacy)
+
+"Request a feature" sends ideas to the app's iCloud (CloudKit) database, so the label is no longer
+"Data Not Collected". Answer the questionnaire like this (it matches `RemoteiPhone/PrivacyInfo.xcprivacy`):
+
+- **Contact Info → Email Address:** collected, linked to the user, not used for tracking. Purpose: App
+  Functionality (to reply about the request). Optional: tick "users can choose not to provide it" if asked.
+- **User Content → Other User Content:** collected, linked to the user, not used for tracking. Purpose: App
+  Functionality.
+- Everything else: not collected.
+
+## Feature requests in CloudKit (one-time setup)
+
+Container: `iCloud.com.adityakolte.couchremote.ios`, record type `FeatureRequest` with `idea`, `email`,
+`appVersion`, `iosVersion` (all String).
+
+1. Sign in to Xcode with the developer account (Xcode → Settings → Accounts), then build the iPhone app to
+   a device once. Automatic signing creates the container and adds iCloud to the App ID.
+2. Send one request from a debug build on a phone signed in to iCloud. That creates the record type in the
+   **Development** environment.
+3. CloudKit Console (icloud.developer.apple.com) → the container → Development → **Schema → Security
+   Roles**: for `FeatureRequest`, `_world` gets **no permissions**, `_icloud` gets **Create** only,
+   `_creator` keeps **Read** (people can only ever read back their own request). Without this, anyone
+   signed in to iCloud could read every request and email.
+4. **Schema → Indexes**: on `FeatureRequest`, add `recordName` as Queryable and `createdTimestamp` as
+   Sortable, so the Console
+   can list the records.
+5. **Deploy Schema Changes…** to Production before the App Store build goes out. TestFlight and App Store
+   builds write to Production; Xcode builds write to Development.
+6. To read requests: Console → Production → Records → public database → `FeatureRequest` → Query.
+
 ## In App Store Connect (no build needed)
 
 1. **Pricing and Availability → Mac (Apple silicon):** turn off "Make this app available". The listing

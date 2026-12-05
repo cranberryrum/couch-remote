@@ -77,6 +77,14 @@ targets:
       - path: RemoteiPhone
     dependencies:
       - package: RemoteKit
+    # iCloud is used only for "Request a feature": ideas go to the app's public CloudKit database.
+    entitlements:
+      path: RemoteiPhone/RemoteiPhone.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.adityakolte.couchremote.ios
+        com.apple.developer.icloud-services:
+          - CloudKit
     info:
       path: RemoteiPhone/Info.plist
       properties:

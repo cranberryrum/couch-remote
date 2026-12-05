@@ -1,12 +1,12 @@
 # Privacy Policy
 
-_Last updated: 4 December 2026_
+_Last updated: 5 December 2026_
 
 Couch Remote is an iPhone app and a Mac menu-bar app that let you control your own Mac from your own iPhone. It is built so that nobody, including its developer, receives your data.
 
 ## What we collect
 
-Nothing. Couch Remote has no accounts, no servers, no analytics, no advertising and no tracking. The developer cannot see what you do in the app.
+Only a feature request, and only if you send one. Couch Remote has no accounts, no servers of its own, no analytics, no advertising and no tracking. The developer cannot see what you do in the app.
 
 ## What the apps do with your data
 
@@ -16,11 +16,12 @@ Nothing. Couch Remote has no accounts, no servers, no analytics, no advertising 
 - **Couch Remote Pro and the free trial.** Pro is bought through Apple's App Store. Apple handles the payment; the developer receives no personal or payment details, only Apple's usual anonymous sales reports. The app asks the App Store whether this Apple ID owns Pro and which version it first downloaded (people who used Couch Remote before Pro existed keep Pro for free). The start date of the 7-day trial is stored only on your iPhone.
 - **On-device settings.** The iPhone app stores the names of your paired Macs and a few preferences (such as night mode) on the device. The Mac app stores the names of paired iPhones and its own settings on the Mac.
 - **Update check (Mac app only).** Once a day the Mac app asks GitHub, where it is published, for the version number of the latest release, so it can tell you when a newer one exists. The request contains nothing about you or your Mac; like any web request, GitHub sees the IP address it comes from. Nothing is downloaded or installed by itself, and you can turn this off with "Check for updates" in the menu. The iPhone app makes no such request.
+- **Feature requests (iPhone app only).** "Request a feature" in the About screen sends nothing until you tap Send. Then it stores your idea, the email address you chose to add (optional), and the app and iOS version in the app's database on Apple's iCloud (CloudKit). Only the developer can read these. The email is used only to reply to you about your idea. Apple attaches an anonymous identifier to the request that is different in every app and does not reveal who you are. To have a request deleted, open an issue or message the developer with roughly what you sent and when. If you aren't signed in to iCloud, the app instead offers to open a pre-filled issue on GitHub, which is public and covered by GitHub's own privacy policy.
 - **Mac permissions.** The Mac app asks for Accessibility access so it can move the pointer and press keys on your behalf. It uses this only to carry out the commands you send from your paired iPhone.
 
 ## Third parties
 
-Couch Remote uses no third-party code, SDKs or services, and shares nothing with anyone.
+Couch Remote uses no third-party code or SDKs, and shares nothing with anyone. The only outside services are Apple's own: the App Store for purchases, and iCloud for feature requests you choose to send.
 
 ## Children
 
@@ -28,7 +29,7 @@ Couch Remote does not collect personal information from anyone, including childr
 
 ## Deleting your data
 
-Everything is stored on your own devices. Use "Forget" on a paired Mac or iPhone in the apps, or delete the apps, to remove it.
+Apart from any feature requests you sent, everything is stored on your own devices. Use "Forget" on a paired Mac or iPhone in the apps, or delete the apps, to remove it.
 
 ## Changes
 
