@@ -22,6 +22,8 @@ final class RemoteClient {
     private(set) var onlineMacIDs: Set<UUID> = []
     /// Online Macs running an app from before it could announce its own updates (0.3.2 or older).
     private(set) var legacyMacIDs: Set<UUID> = []
+    /// The Mac whose app was too old to connect to, while `notice` says so.
+    private(set) var tooOldMacID: UUID?
     private(set) var rttMs: Double?
     private(set) var macStatus: MacStatus?
     private(set) var localNetworkDenied = false
@@ -54,8 +56,13 @@ final class RemoteClient {
     /// How big the Mac's pointer is while connected, in tenths (`Message.pointerSizeRange`).
     /// Kept on the phone and sent to each Mac as it connects.
     private(set) var pointerSize: UInt8 = RemoteClient.savedPointerSize
+    /// The Mac's sound outputs, current first. Empty until the Mac sends them, and on Macs too old
+    /// to (see `macHasActions`).
+    private(set) var soundOutputs: [SoundOutput] = []
     /// One-line message for the My Macs screen (why we ended up there, what to do).
-    var notice: String?
+    var notice: String? {
+        didSet { if notice == nil { tooOldMacID = nil } }
+    }
 
     var isConnected: Bool {
         if case .connected = phase { return true }
@@ -276,6 +283,18 @@ final class RemoteClient {
         pointerSize = min(max(tenths, range.lowerBound), range.upperBound)
         UserDefaults.standard.set(Int(pointerSize), forKey: Self.pointerSizeKey)
         if macHasActions { send(.pointer(.size(tenths: pointerSize))) }
+    }
+
+    /// Asks the Mac for its sound outputs; it keeps the list up to date while connected.
+    func refreshSoundOutputs() {
+        if macHasActions { send(.sound(.list)) }
+    }
+
+    /// Plays the Mac's sound through `output`. Shown as chosen at once; the Mac's answer confirms it.
+    func selectSoundOutput(_ output: SoundOutput) {
+        guard macHasActions else { return }
+        soundOutputs = soundOutputs.map { SoundOutput(id: $0.id, name: $0.name, kind: $0.kind, isCurrent: $0.id == output.id) }
+        send(.sound(.select(id: output.id)))
     }
 
     /// Blows the Mac's pointer up for a moment, so you can spot it.
@@ -530,7 +549,7 @@ final class RemoteClient {
         case .welcome(let version, let welcomedID, let name):
             macProtocolVersion = version
             guard Message.canTalk(toPeerVersion: version) else {
-                fail("The app on \(mac(macID)?.displayName ?? "your Mac") is too old for this iPhone app. Update it from its menu-bar icon.")
+                failMacTooOld(macID)
                 return
             }
             guard welcomedID == macID else {
@@ -557,6 +576,7 @@ final class RemoteClient {
             if macHasActions, pointerSize != Message.pointerSizeRange.lowerBound {
                 send(.pointer(.size(tenths: pointerSize)))
             }
+            refreshSoundOutputs()
             startPinging(macID)
         case .pong(let timestamp):
             let now = Self.now()
@@ -564,6 +584,8 @@ final class RemoteClient {
             rttMs = Double(now &- timestamp) / 1_000_000
         case .appData(let part):
             apps.receive(part)
+        case .soundOutputs(let outputs):
+            soundOutputs = outputs
         case .macStatus(let status):
             macStatus = status
             macStatusReceivedAt = Date()
@@ -572,9 +594,11 @@ final class RemoteClient {
             if reason == .versionMismatch {
                 // Whoever speaks the older version is the one to update.
                 let macIsOlder = (macProtocolVersion ?? Message.protocolVersion) < Message.protocolVersion
-                fail(macIsOlder
-                    ? "The app on \(mac(macID)?.displayName ?? "your Mac") is too old for this iPhone app. Update it from its menu-bar icon."
-                    : "This iPhone app is too old for the app on your Mac. Update it in the App Store.")
+                if macIsOlder {
+                    failMacTooOld(macID)
+                } else {
+                    fail("This iPhone app is too old for the app on your Mac. Update it in the App Store.")
+                }
             } else {
                 fail(Self.notice(for: reason))
             }
@@ -639,6 +663,13 @@ final class RemoteClient {
     }
 
     /// Ends everything and returns to My Macs with `message`.
+    /// The Mac's app can't talk to this one. My Macs shows one banner for it: the update banner
+    /// when that Mac's app is too old to update itself, otherwise this notice.
+    private func failMacTooOld(_ macID: UUID) {
+        fail("The app on \(mac(macID)?.displayName ?? "your Mac") is too old for this iPhone app. Update it from its menu-bar icon.")
+        tooOldMacID = macID
+    }
+
     private func fail(_ message: String) {
         abandonPendingPairing()
         dropConnection()
@@ -646,6 +677,7 @@ final class RemoteClient {
         resumeTarget = nil
         phase = .idle
         notice = message
+        tooOldMacID = nil
     }
 
     private func dropConnection() {
@@ -660,6 +692,7 @@ final class RemoteClient {
         old?.cancel()
         decoder = FrameDecoder()
         apps.reset()
+        soundOutputs = []
         rttMs = nil
         macStatus = nil
         macStatusReceivedAt = nil

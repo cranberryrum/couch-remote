@@ -43,6 +43,7 @@ final class RemoteServer {
     /// The app launcher's Mac half.
     @ObservationIgnored private let launcher = AppLauncher()
     @ObservationIgnored private let pointerSize = PointerSize()
+    @ObservationIgnored private let soundOutputs = SoundOutputs()
     @ObservationIgnored private let keepAwake = KeepAwake()
     @ObservationIgnored private let log = Logger(subsystem: "com.adityakolte.couchremote.mac", category: "server")
 
@@ -90,6 +91,9 @@ final class RemoteServer {
         launcher.send = { [weak self] messages in
             guard let session = self?.active else { return }
             for message in messages { session.send(message) }
+        }
+        soundOutputs.onChange = { [weak self] outputs in
+            self?.active?.send(.soundOutputs(outputs))
         }
     }
 
@@ -369,6 +373,7 @@ final class RemoteServer {
         clipboard.reset()
         launcher.stop()
         pointerSize.reset()
+        soundOutputs.stop()
     }
 
     private func receive(on session: Session) {
@@ -439,7 +444,9 @@ final class RemoteServer {
             launcher.perform(action, bundleID: bundleID)
         case .pointer(let command):
             pointerSize.handle(command)
-        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing, .appData:
+        case .sound(let command):
+            soundOutputs.handle(command)
+        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing, .appData, .soundOutputs:
             break
         default:
             injector.handle(message)

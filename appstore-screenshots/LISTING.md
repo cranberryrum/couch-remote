@@ -97,7 +97,7 @@ don't have to hunt for the catch. Desktop switching and the code pairing need Ma
 - Type: Non-Consumable
 - Reference name: Couch Remote Pro
 - Product ID: `com.adityakolte.couchremote.ios.pro.lifetime` (must match exactly)
-- Price: $3.99 (Tier 4) in every territory
+- Price: $9.99 in every territory
 - Display name: `Couch Remote Pro`
 - Description (55 max): `Every Pro feature, yours for good. No subscription.`
 - Review screenshot: the paywall
@@ -173,7 +173,7 @@ To test:
 
 No account, no server: the phone talks only to the Mac, directly over the local network.
 
-In-app purchase: Couch Remote Pro ($3.99, one time). The 7-day trial starts on the first
+In-app purchase: Couch Remote Pro ($9.99, one time). The 7-day trial starts on the first
 connection to a Mac and is local to the device. After it ends, the free plan keeps one Mac and
 the basic remote; the paywall offers Pro and "Continue with Free".
 

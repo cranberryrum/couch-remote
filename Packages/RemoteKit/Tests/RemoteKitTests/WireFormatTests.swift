@@ -51,6 +51,11 @@ private let samples: [Message] = [
     .appData(AppDataPart(kind: .running, transferID: .max, index: 4, count: 5, bytes: [1, 2, 3])),
     .appAction(.open, bundleID: "com.apple.Music"), .appAction(.quit, bundleID: "org.mozilla.firefox"),
     .pointer(.size(tenths: 10)), .pointer(.size(tenths: 40)), .pointer(.find),
+    .sound(.list), .sound(.select(id: 0)), .sound(.select(id: .max)),
+    .soundOutputs([]),
+    .soundOutputs([SoundOutput(id: 73, name: "MacBook Pro Speakers", kind: .builtIn, isCurrent: true),
+                   SoundOutput(id: 91, name: "Aditya's AirPods Pro", kind: .bluetooth, isCurrent: false),
+                   SoundOutput(id: 4, name: "LG UltraFine 🎵", kind: .display, isCurrent: false)]),
 ]
 
 @Suite struct WireFormatTests {
@@ -294,6 +299,26 @@ private let samples: [Message] = [
         }
         #expect(throws: WireError.invalidValue) { try Message(payload: [0x13, 0, 0, 0, 0, 1, 0, 1, 0, 1]) } // index ≥ count
         #expect(throws: WireError.invalidValue) { try Message(payload: [0x13, 5, 0, 0, 0, 1, 0, 0, 0, 1]) } // unknown kind
+    }
+
+    @Test func soundMessagesEncodeAsDocumented() {
+        #expect(Message.sound(.list).encoded() == [0x16, 0])
+        #expect(Message.sound(.select(id: 0x0102_0304)).encoded() == [0x16, 1, 1, 2, 3, 4])
+        #expect(Message.soundOutputs([SoundOutput(id: 5, name: "TV", kind: .display, isCurrent: true)]).encoded()
+                == [0x17, 1, 0, 0, 0, 5, 3, 1, 2, 0x54, 0x56])
+    }
+
+    @Test func soundOutputsKeepUnknownKindsAndCapTheList() throws {
+        // A kind a newer Mac knows reads as "other" instead of dropping the list.
+        #expect(try Message(payload: [0x17, 1, 0, 0, 0, 9, 200, 0, 1, 0x41])
+                == .soundOutputs([SoundOutput(id: 9, name: "A", kind: .other, isCurrent: false)]))
+        let many = (0..<40).map { SoundOutput(id: UInt32($0), name: "Out \($0)", kind: .usb, isCurrent: false) }
+        guard case .soundOutputs(let decoded) = try Message(payload: Message.soundOutputs(many).encoded()) else {
+            Issue.record("not a sound list")
+            return
+        }
+        #expect(decoded.count == Message.maxSoundOutputs)
+        #expect(throws: WireError.self) { try Message(payload: [0x17, 33]) }
     }
 
     @Test func pointerMessagesEncodeAsDocumented() {

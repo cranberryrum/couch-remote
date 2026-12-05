@@ -263,3 +263,55 @@ struct QuitAppOnMacIntent: AppIntent {
         return .result(dialog: "Asked \(app.name) to quit on \(target.displayName).")
     }
 }
+
+// MARK: Control Center (Pro)
+
+/// What a locked control says when tapped. Control Center can't open the paywall from a button
+/// that sometimes runs in the background, so it points the way instead.
+private nonisolated var controlNeedsPro: IntentDialog { "Controls are part of Couch Remote Pro. Open Couch Remote to get Pro." }
+
+/// The Control Center button for a command: runs it with Pro, otherwise says Pro is needed.
+/// Not offered in Shortcuts, which has "Control Mac".
+struct ControlMacCommandIntent: AppIntent {
+    static var title: LocalizedStringResource { "Control Mac (Control Center)" }
+    static var isDiscoverable: Bool { false }
+
+    @Parameter(title: "Command") var command: MacCommand
+    @Parameter(title: "Mac") var mac: MacEntity?
+
+    init() {}
+
+    init(command: MacCommand, mac: MacEntity?) {
+        self.command = command
+        self.mac = mac
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard SharedPairings.proUntil() > .now else { return .result(dialog: controlNeedsPro) }
+        let target = try await MacLink.send([command.message], to: mac?.id, needsActions: command.needsMacActions)
+        return .result(dialog: "\(command.title): sent to \(target.displayName).")
+    }
+}
+
+/// The Control Center button for an app: brings it to the front with Pro.
+struct ControlOpenAppIntent: AppIntent {
+    static var title: LocalizedStringResource { "Open App on Mac (Control Center)" }
+    static var isDiscoverable: Bool { false }
+
+    @Parameter(title: "App") var app: MacAppEntity?
+    @Parameter(title: "Mac") var mac: MacEntity?
+
+    init() {}
+
+    init(app: MacAppEntity?, mac: MacEntity?) {
+        self.app = app
+        self.mac = mac
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard SharedPairings.proUntil() > .now else { return .result(dialog: controlNeedsPro) }
+        guard let app, !app.id.isEmpty else { throw $app.needsValueError("Which app?") }
+        let target = try await MacLink.send([.appAction(.open, bundleID: app.id)], to: mac?.id, needsActions: true)
+        return .result(dialog: "Opened \(app.name) on \(target.displayName).")
+    }
+}

@@ -243,38 +243,3 @@ struct KeyCluster<Content: View>: View {
     }
 }
 
-/// What sits on a key: the symbol in the middle, a small mono label in the corner.
-struct KeyLabel: View {
-    var symbol: String?
-    var glyph: String?
-    let title: String
-    var tint: Color?
-    var symbolSize: CGFloat = 20
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: symbolSize, weight: .semibold))
-                } else if let glyph {
-                    Text(glyph)
-                        .font(.system(size: symbolSize - 2, weight: .semibold, design: .rounded))
-                }
-            }
-            .foregroundStyle(tint ?? theme.foreground)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Text(title.uppercased())
-                .font(Faces.label(9))
-                .tracking(0.6)
-                .foregroundStyle(theme.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.leading, 12)
-                .padding(.bottom, 10)
-        }
-    }
-}

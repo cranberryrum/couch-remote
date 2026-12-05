@@ -75,7 +75,6 @@ private struct DebugContent: View {
                     Button("Early supporter thank-you") { presentPro(.earlySupporter) }
                     Button("Pick your free Mac") { presentPro(.chooseFreeMac(macsForPicker)) }
                     Button("Remote screen (no Mac needed)") { presentPro(.remotePreview) }
-                    Button("Controls sheet (as on the remote)") { presentPro(.controlsPreview) }
                 }
 
                 #if DEBUG

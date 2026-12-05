@@ -9,6 +9,7 @@ enum MacLinkError: LocalizedError {
     case rejected(String)
     case macTooOld(String)
     case tooLong
+    case needsPro
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +18,7 @@ enum MacLinkError: LocalizedError {
         case .rejected(let name): "\(name) didn't accept this iPhone. Open Couch Remote to pair again."
         case .macTooOld(let name): "Update Couch Remote on \(name), from its menu-bar icon, to do this."
         case .tooLong: "That's too long to send to the Mac."
+        case .needsPro: "This is part of Couch Remote Pro. Open Couch Remote to get Pro."
         }
     }
 }
@@ -39,6 +41,9 @@ final class MacLink {
     /// Sends `messages` to the Mac with `macID` (nil: the one used last). Returns that Mac.
     @discardableResult
     static func send(_ messages: [Message], to macID: UUID?, needsActions: Bool) async throws -> PairedMac {
+        // Everything sent from outside the app (Shortcuts, Siri, the share sheet, widgets and
+        // controls) is Pro, after the trial.
+        guard SharedPairings.proUntil() > .now else { throw MacLinkError.needsPro }
         let macs = SharedPairings.pairedMacs()
         guard let mac = macID.flatMap({ id in macs.first { $0.macID == id } }) ?? SharedPairings.defaultMac() else {
             throw MacLinkError.noMac

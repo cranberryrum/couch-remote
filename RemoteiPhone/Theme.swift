@@ -40,7 +40,6 @@ struct Theme: Equatable {
     var keyTop: Color { night ? Color(hex: 0x29292B) : Color(hex: 0xF4F4F1) }
     var keyBottom: Color { night ? Color(hex: 0x1F1F21) : Color(hex: 0xE2E2DE) }
     var keyPressed: Color { night ? Color(hex: 0x1C1C1E) : Color(hex: 0xDDDDD8) }
-    var keyLip: Color { night ? Color(hex: 0x111112) : Color(hex: 0xD3D3CE) }
     var keyHighlight: Color { night ? Color.white.opacity(0.05) : Color.white.opacity(0.9) }
 
     var controlFill: Color {
@@ -76,10 +75,6 @@ struct Theme: Equatable {
         if classic { return night ? Color(red: 0.45, green: 0.30, blue: 0.14) : .orange }
         return night ? Color(hex: 0x8A5F2C) : Color(hex: 0xE0952B)
     }
-    var bad: Color {
-        if classic { return night ? Color(red: 0.50, green: 0.18, blue: 0.14) : .red }
-        return night ? Color(hex: 0x8C3A28) : Color(hex: 0xE23B2E)
-    }
     /// Signal red: the one colour on the device.
     var accent: Color {
         if classic { return night ? Color(red: 0.70, green: 0.45, blue: 0.18) : .white }
@@ -96,8 +91,6 @@ struct Theme: Equatable {
     /// The small black chips on the shell.
     var chip: Color { night ? Color(hex: 0x0C0C0D) : Color(hex: 0x2C2C2E) }
     var chipText: Color { night ? Color(hex: 0xD08A3B) : Color(hex: 0xEDEDEA) }
-    /// The speaker grille's holes.
-    var grille: Color { night ? Color(hex: 0x0B0B0C) : Color(hex: 0xB4B4AF) }
 }
 
 /// One small scale of continuous corner radii, so nothing is rounded "by eye".

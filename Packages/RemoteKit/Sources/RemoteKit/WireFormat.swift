@@ -34,6 +34,9 @@ import Foundation
 ///                        kind 0 running / 1 installed: `MacApp.encodeList`; 2 icon: `AppIconData`
 ///     appAction  0x14  u8 action, utf8 bundle ID (rest)                 (protocol 4)
 ///     pointer    0x15  u8 kind: 0 size + u8 tenths (10…40), 1 find      (protocol 4)
+///     sound      0x16  u8 kind: 0 list, 1 select + u32 device ID         (protocol 4)
+///     soundOutputs 0x17 u8 count (≤ 32), then each: u32 device ID, u8 kind, u8 flags (bit 0: current),
+///                        u8 name length (≤ 120), utf8 name               (protocol 4)
 ///
 /// `hello` and `welcome` start with the protocol version so a mismatch can be reported
 /// even when the rest of the layout has changed.
@@ -81,6 +84,12 @@ private enum Tag: UInt8 {
     case appData = 0x13
     case appAction = 0x14
     case pointer = 0x15
+    case sound = 0x16
+    case soundOutputs = 0x17
+}
+
+private enum SoundKind: UInt8 {
+    case list = 0, select = 1
 }
 
 private enum AppsRequestKind: UInt8 {
@@ -242,6 +251,27 @@ extension Message {
             case .find:
                 w.u8(PointerKind.find.rawValue)
             }
+        case .sound(let command):
+            w.u8(Tag.sound.rawValue)
+            switch command {
+            case .list:
+                w.u8(SoundKind.list.rawValue)
+            case .select(let id):
+                w.u8(SoundKind.select.rawValue)
+                w.u32(id)
+            }
+        case .soundOutputs(let outputs):
+            w.u8(Tag.soundOutputs.rawValue)
+            let kept = outputs.prefix(Message.maxSoundOutputs)
+            w.u8(UInt8(kept.count))
+            for output in kept {
+                w.u32(output.id)
+                w.u8(output.kind.rawValue)
+                w.u8(output.isCurrent ? 1 : 0)
+                let name = Array(Message.truncated(output.name, maxBytes: Message.maxSoundOutputNameBytes).utf8)
+                w.u8(UInt8(name.count))
+                w.append(name)
+            }
         }
         return w.bytes
     }
@@ -368,6 +398,25 @@ extension Message {
             case .find:
                 self = .pointer(.find)
             }
+        case .sound:
+            switch try r.value(SoundKind.self) {
+            case .list: self = .sound(.list)
+            case .select: self = .sound(.select(id: try r.u32()))
+            }
+        case .soundOutputs:
+            let count = Int(try r.u8())
+            guard count <= Message.maxSoundOutputs else { throw .invalidValue }
+            var outputs: [SoundOutput] = []
+            for _ in 0..<count {
+                let id = try r.u32()
+                let kind = SoundOutput.Kind(rawValue: try r.u8()) ?? .other
+                let flags = try r.u8()
+                let length = Int(try r.u8())
+                guard length <= Message.maxSoundOutputNameBytes else { throw .invalidValue }
+                let name = String(decoding: try r.bytes(length), as: UTF8.self)
+                outputs.append(SoundOutput(id: id, name: name, kind: kind, isCurrent: flags & 1 != 0))
+            }
+            self = .soundOutputs(outputs)
         }
         guard r.isAtEnd else { throw .trailingBytes }
     }

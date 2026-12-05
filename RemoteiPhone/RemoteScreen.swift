@@ -14,6 +14,7 @@ struct RemoteScreen: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(ProStore.self) private var store
     @AppStorage(VolumeButtonsSetting.key) private var volumeButtons = true
     @State private var keyboardActive = false
     @State private var progress: CGFloat = 0
@@ -60,11 +61,18 @@ struct RemoteScreen: View {
         }
         .onChange(of: mode) { _, _ in clearEcho() }
         .onAppear { Haptics.prepare() }
+        // A bigger pointer is Pro: back to the Mac's own size once the trial is over.
+        .onChange(of: store.isUnlocked, initial: true) { _, unlocked in
+            if !unlocked, client.pointerSize != Message.pointerSizeRange.lowerBound {
+                client.setPointerSize(Message.pointerSizeRange.lowerBound)
+            }
+        }
     }
 
-    /// Only while the remote is up, connected and in front: otherwise the buttons are the iPhone's.
+    /// Only while the remote is up, connected and in front, and only with Pro: otherwise the
+    /// buttons are the iPhone's.
     private var catchesVolumeButtons: Bool {
-        volumeButtons && home.isPresented && client.isConnected && scenePhase == .active
+        volumeButtons && store.isUnlocked && home.isPresented && client.isConnected && scenePhase == .active
     }
 
     /// Shows what a key just did on the tape, then the mode's name again.
@@ -129,8 +137,12 @@ private struct GlassDisplay: View {
     let home: HomePull
 
     @Environment(\.theme) private var theme
+    @Environment(ProStore.self) private var store
     @AppStorage(AirMouseSetting.key) private var airMouse = false
     @State private var pointing = false
+
+    /// Air Mouse is Pro: after the trial the setting is kept but the trackpad comes back.
+    private var airMouseOn: Bool { airMouse && store.isUnlocked }
 
     private var isReconnecting: Bool {
         if case .reconnecting = client.phase { return true }
@@ -142,7 +154,7 @@ private struct GlassDisplay: View {
         ZStack {
             theme.glass
             ScanLines()
-            if airMouse {
+            if airMouseOn {
                 AirPadView(client: client) { pointing = $0 }
                     .onDisappear { pointing = false }
                 AimingReticle(pointing: pointing)
@@ -151,9 +163,9 @@ private struct GlassDisplay: View {
                 TrackpadView(client: client, traceColor: theme.traceUIColor)
             }
         }
-        .animation(Motion.standard, value: airMouse)
+        .animation(Motion.standard, value: airMouseOn)
         .overlay(alignment: .bottomTrailing) {
-            AirSwitch(isOn: $airMouse)
+            AirSwitch(setting: $airMouse)
                 .padding(.trailing, 8)
                 .padding(.bottom, 6)
         }
@@ -218,20 +230,31 @@ private struct AimingReticle: View {
 
 /// "● AIR" in the glass's corner: turns the air mouse on and off. The light is lit while it's on.
 private struct AirSwitch: View {
-    @Binding var isOn: Bool
+    @Binding var setting: Bool
 
     @Environment(\.theme) private var theme
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
+
+    private var isOn: Bool { setting && store.isUnlocked }
 
     var body: some View {
         Button {
+            guard store.isUnlocked else { return presentPro(.paywall(.locked(.airMouse))) }
             Haptics.toggle()
-            isOn.toggle()
+            setting.toggle()
         } label: {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(isOn ? theme.accent : theme.glassDim.opacity(0.35))
-                    .frame(width: 6, height: 6)
-                    .shadow(color: isOn ? theme.accent.opacity(0.7) : .clear, radius: 3)
+                if store.isUnlocked {
+                    Circle()
+                        .fill(isOn ? theme.accent : theme.glassDim.opacity(0.35))
+                        .frame(width: 6, height: 6)
+                        .shadow(color: isOn ? theme.accent.opacity(0.7) : .clear, radius: 3)
+                } else {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(theme.glassDim)
+                }
                 Text("AIR")
                     .font(Faces.label(10.5))
                     .tracking(1)
@@ -245,7 +268,7 @@ private struct AirSwitch: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Air mouse")
+        .accessibilityLabel(store.isUnlocked ? "Air mouse" : "Air mouse, Pro")
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
         .accessibilityHint("Point by moving your iPhone instead of sliding on the glass")
@@ -280,25 +303,44 @@ private struct DisplayHeader: View {
     @AppStorage(VolumeButtonsSetting.key) private var volumeButtons = true
     @AppStorage(AirMouseSetting.key) private var airMouse = false
 
+    static func symbol(_ kind: SoundOutput.Kind) -> String {
+        switch kind {
+        case .builtIn: "speaker.wave.2"
+        case .headphones: "headphones"
+        case .bluetooth: "airpods"
+        case .display: "tv"
+        case .airPlay: "airplayaudio"
+        case .usb: "hifispeaker"
+        case .other: "speaker"
+        }
+    }
+
     /// Pointer sizes offered, in tenths.
     private static let pointerSizes: [UInt8] = [10, 15, 20, 30, 40]
 
-    /// The iPhone's clipboard onto the Mac's, then ⌘V. iOS may ask once to allow pasting.
-    private func pasteOnMac() {
-        guard let text = UIPasteboard.general.string, !text.isEmpty else { return keyEcho("NOTHING COPIED") }
+    // Reads the clipboard through the system's Paste button, so iOS doesn't ask "Allow Paste?"
+    // each time: pressing it is the permission.
+
+    /// The iPhone's clipboard onto the Mac's, then ⌘V.
+    private func pasteOnMac(_ text: String?) {
+        guard let text, !text.isEmpty else { return keyEcho("NOTHING COPIED") }
+        if let link = Self.webLink(text) { return openLink(link) }
         guard client.sendToMacClipboard(text) else { return keyEcho("TOO LONG TO PASTE") }
         client.send(.key(.v, modifiers: .command))
         keyEcho("PASTED")
     }
 
+    /// Copied text that is only a web link (no spaces, http or https).
+    private static func webLink(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.contains(where: \.isWhitespace), let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil,
+              url.absoluteString.utf8.count <= Message.maxURLBytes else { return nil }
+        return url
+    }
+
     /// A copied web link opens in the Mac's default browser.
-    private func openCopiedLink() {
-        let pasteboard = UIPasteboard.general
-        let url = pasteboard.url ?? pasteboard.string.flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil else {
-            return keyEcho("NO LINK COPIED")
-        }
-        guard url.absoluteString.utf8.count <= Message.maxURLBytes else { return keyEcho("LINK TOO LONG") }
+    private func openLink(_ url: URL) {
         client.send(.openURL(url.absoluteString))
         keyEcho("OPENED ON MAC")
     }
@@ -328,24 +370,56 @@ private struct DisplayHeader: View {
                 }
                 if !others.isEmpty { Divider() }
                 if client.macHasActions {
-                    Button("Paste on Mac", systemImage: "doc.on.clipboard") { pasteOnMac() }
-                    Button("Open Copied Link on Mac", systemImage: "safari") { openCopiedLink() }
+                    // One button: a copied web link opens on the Mac, anything else is pasted.
+                    Section("Paste on Mac") {
+                        PasteButton(payloadType: String.self) { strings in
+                            Task { @MainActor in pasteOnMac(strings.first) }
+                        }
+                    }
                     Button("Find Pointer", systemImage: "cursorarrow.rays") {
                         client.findPointer()
                         keyEcho("FINDING POINTER")
                     }
-                    Picker(selection: Binding(get: { client.pointerSize }, set: { client.setPointerSize($0) })) {
-                        ForEach(Self.pointerSizes, id: \.self) { tenths in
-                            Text(tenths == 10 ? "As on the Mac" : "\(tenths / 10)\(tenths % 10 == 0 ? "" : ".\(tenths % 10)")×").tag(tenths)
+                    if store.isUnlocked {
+                        Picker(selection: Binding(get: { client.pointerSize }, set: { client.setPointerSize($0) })) {
+                            ForEach(Self.pointerSizes, id: \.self) { tenths in
+                                Text(tenths == 10 ? "As on the Mac" : "\(tenths / 10)\(tenths % 10 == 0 ? "" : ".\(tenths % 10)")×").tag(tenths)
+                            }
+                        } label: {
+                            Label("Pointer Size", systemImage: "cursorarrow")
                         }
-                    } label: {
-                        Label("Pointer Size", systemImage: "cursorarrow")
+                        .pickerStyle(.menu)
+                    } else {
+                        Button("Pointer Size (Pro)", systemImage: "lock.fill") { presentPro(.paywall(.locked(.pointer))) }
                     }
-                    .pickerStyle(.menu)
+                    if !client.soundOutputs.isEmpty, !store.isUnlocked {
+                        Button("Sound Output (Pro)", systemImage: "lock.fill") { presentPro(.paywall(.locked(.soundOutput))) }
+                    } else if !client.soundOutputs.isEmpty {
+                        Picker(selection: Binding(
+                            get: { client.soundOutputs.first(where: \.isCurrent)?.id ?? 0 },
+                            set: { id in
+                                guard let output = client.soundOutputs.first(where: { $0.id == id }) else { return }
+                                client.selectSoundOutput(output)
+                                keyEcho("SOUND: \(output.name.uppercased())")
+                            }
+                        )) {
+                            ForEach(client.soundOutputs) { output in
+                                Label(output.name, systemImage: Self.symbol(output.kind)).tag(output.id)
+                            }
+                        } label: {
+                            Label("Sound Output", systemImage: "hifispeaker")
+                        }
+                        .pickerStyle(.menu)
+                    }
                     Divider()
                 }
-                Toggle("Air Mouse", systemImage: "gyroscope", isOn: $airMouse)
-                Toggle("Volume Buttons Control Mac", systemImage: "speaker.wave.2", isOn: $volumeButtons)
+                if store.isUnlocked {
+                    Toggle("Air Mouse", systemImage: "gyroscope", isOn: $airMouse)
+                    Toggle("Volume Buttons Control Mac", systemImage: "speaker.wave.2", isOn: $volumeButtons)
+                } else {
+                    Button("Air Mouse (Pro)", systemImage: "lock.fill") { presentPro(.paywall(.locked(.airMouse))) }
+                    Button("Volume Buttons Control Mac (Pro)", systemImage: "lock.fill") { presentPro(.paywall(.locked(.volumeButtons))) }
+                }
                 Divider()
                 Button("Disconnect", role: .destructive) { client.disconnect() }
             } label: {

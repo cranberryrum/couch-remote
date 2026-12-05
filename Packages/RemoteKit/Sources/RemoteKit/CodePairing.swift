@@ -191,11 +191,6 @@ public struct CodePairingResponder {
         ownKey = Array(privateKey.publicKey.x963Representation)
     }
 
-    public var isFinished: Bool {
-        if case .finished = state { return true }
-        return false
-    }
-
     public mutating func receive(_ message: CodePairingMessage) -> Step {
         switch (state, message) {
         case (.awaitingStart, .start(let publicKey)):

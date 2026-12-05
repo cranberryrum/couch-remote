@@ -23,13 +23,31 @@ struct MacControlConfiguration: ControlConfigurationIntent {
     init() {}
 }
 
+/// What a control shows: its settings, and whether Pro is on (checked each time it's shown).
+struct ProControlValue<Configuration: Sendable>: Sendable {
+    let configuration: Configuration
+    let isPro: Bool
+}
+
+struct MacCommandControlProvider: AppIntentControlValueProvider {
+    func previewValue(configuration: MacControlConfiguration) -> ProControlValue<MacControlConfiguration> {
+        ProControlValue(configuration: configuration, isPro: true)
+    }
+
+    func currentValue(configuration: MacControlConfiguration) async throws -> ProControlValue<MacControlConfiguration> {
+        ProControlValue(configuration: configuration, isPro: SharedPairings.proUntil() > .now)
+    }
+}
+
 /// One button for Control Center, the Lock Screen or the Action button: play/pause, volume, sleep,
-/// lock… on a paired Mac, without opening the app.
+/// lock… on a paired Mac, without opening the app. Part of Pro.
 struct MacCommandControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        AppIntentControlConfiguration(kind: "com.adityakolte.couchremote.ios.mac-command", intent: MacControlConfiguration.self) { configuration in
-            ControlWidgetButton(action: RunMacCommandIntent(command: configuration.command, mac: configuration.mac)) {
-                Label(configuration.command.title, systemImage: configuration.command.symbol)
+        AppIntentControlConfiguration(kind: "com.adityakolte.couchremote.ios.mac-command", provider: MacCommandControlProvider()) { value in
+            // After the trial without Pro it reads "Get Pro"; the action checks Pro itself.
+            ControlWidgetButton(action: ControlMacCommandIntent(command: value.configuration.command, mac: value.configuration.mac)) {
+                Label(value.isPro ? value.configuration.command.title : "Get Pro",
+                      systemImage: value.isPro ? value.configuration.command.symbol : "lock.fill")
             }
         }
         .displayName("Mac Control")
@@ -47,13 +65,24 @@ struct MacAppControlConfiguration: ControlConfigurationIntent {
     init() {}
 }
 
-/// Brings one app to the front on the Mac (Music, a browser, a video player…).
+struct MacAppControlProvider: AppIntentControlValueProvider {
+    func previewValue(configuration: MacAppControlConfiguration) -> ProControlValue<MacAppControlConfiguration> {
+        ProControlValue(configuration: configuration, isPro: true)
+    }
+
+    func currentValue(configuration: MacAppControlConfiguration) async throws -> ProControlValue<MacAppControlConfiguration> {
+        ProControlValue(configuration: configuration, isPro: SharedPairings.proUntil() > .now)
+    }
+}
+
+/// Brings one app to the front on the Mac (Music, a browser, a video player…). Part of Pro.
 struct MacAppControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        AppIntentControlConfiguration(kind: "com.adityakolte.couchremote.ios.mac-app", intent: MacAppControlConfiguration.self) { configuration in
-            // Unconfigured: a button that asks for an app when used (an empty ID can't be sent).
-            ControlWidgetButton(action: OpenAppOnMacIntent(app: configuration.app ?? MacAppEntity(id: "", name: ""), mac: configuration.mac)) {
-                Label(configuration.app?.name ?? "Choose an App", systemImage: "macwindow")
+        AppIntentControlConfiguration(kind: "com.adityakolte.couchremote.ios.mac-app", provider: MacAppControlProvider()) { value in
+            // Unconfigured: asks for an app when used. After the trial without Pro: "Get Pro".
+            ControlWidgetButton(action: ControlOpenAppIntent(app: value.configuration.app, mac: value.configuration.mac)) {
+                Label(value.isPro ? value.configuration.app?.name ?? "Choose an App" : "Get Pro",
+                      systemImage: value.isPro ? "macwindow" : "lock.fill")
             }
         }
         .displayName("Mac App")

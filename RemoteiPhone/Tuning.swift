@@ -70,9 +70,6 @@ enum Tuning {
     /// Points of finger travel on the trackpad between two faint glide ticks.
     static let glideTickDistance: CGFloat = 26
 
-    // MARK: Sleep timer
-
-    static let sleepTimerMinutes = [15, 30, 45, 60, 90]
 
     // MARK: Rating prompt
 

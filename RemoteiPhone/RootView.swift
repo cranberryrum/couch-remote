@@ -73,7 +73,7 @@ private struct PairingLinks: ViewModifier {
             if url.scheme == "couchremote", url.host == "remote" {
                 openRemote(url)
             } else if url.scheme == "couchremote", url.host == "pro" {
-                presentPro(.paywall(.locked(.apps)))
+                presentPro(.paywall(.locked(.widgets)))
             } else if let invite = PairingInvite(url: url), !store.isUnlocked,
                !client.pairedMacs.isEmpty, client.mac(invite.macID) == nil {
                 presentPro(.paywall(.locked(.macs)))
@@ -123,6 +123,7 @@ private struct WidgetSync: ViewModifier {
             .onChange(of: proUntil, initial: true) { _, until in
                 SharedPairings.setProUntil(until)
                 WidgetCenter.shared.reloadAllTimelines()
+                if #available(iOS 18, *) { ControlCenter.shared.reloadAllControls() }
             }
             .onChange(of: macsSignature) { _, _ in
                 WidgetCenter.shared.reloadAllTimelines()
@@ -267,7 +268,6 @@ final class HomePull {
     static let putAway = Animation.spring(duration: 0.48, bounce: 0.08)
     /// Not far enough: back up quickly.
     static let snapBack = Animation.spring(duration: 0.32, bounce: 0)
-    static let settle = open
 
     func origin(in screen: CGSize) -> CGRect {
         if let id = originID, let frame = rowFrames[id] { return frame }

@@ -1,3 +1,4 @@
+import Security
 import SwiftUI
 
 @main
@@ -8,6 +9,13 @@ struct RemoteiPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if DEBUG
+        // Launched with -wipeKeychain: forget everything the Keychain keeps across deleting the
+        // app (paired Macs, trial start, early-supporter check), for a true first run.
+        if ProcessInfo.processInfo.arguments.contains("-wipeKeychain") {
+            SecItemDelete([kSecClass: kSecClassGenericPassword] as CFDictionary)
+        }
+        #endif
         let client = RemoteClient()
         _client = State(initialValue: client)
         // Shortcuts run in the app when it's open: use its connection if it has one.

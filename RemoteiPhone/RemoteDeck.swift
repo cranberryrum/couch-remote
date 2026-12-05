@@ -371,22 +371,22 @@ struct DeckPages: View {
             if client.macHasActions {
                 DeckRows {
                     HStackColumns(spans: [2, 1, 1]) {
-                        DeckKey(echo: "SLEEP", action: { client.send(.system(.sleep)) }) {
+                        DeckKey(echo: "SLEEP", pro: .power, action: { client.send(.system(.sleep)) }) {
                             KeyIcon("moon.zzz.fill")
                         }
-                        DeckKey(echo: "SCREEN OFF", action: { client.send(.system(.displayOff)) }) {
+                        DeckKey(echo: "SCREEN OFF", pro: .power, action: { client.send(.system(.displayOff)) }) {
                             KeyIcon("display")
                         }
-                        DeckKey(echo: "LOCK", action: { client.send(.system(.lockScreen)) }) {
+                        DeckKey(echo: "LOCK", pro: .power, action: { client.send(.system(.lockScreen)) }) {
                             KeyIcon("lock.fill")
                         }
                     }
                 } bottom: {
                     HStackColumns(spans: [2, 2]) {
-                        DeckKey(echo: "RESTART", action: { confirming = .restart }) {
+                        DeckKey(echo: "RESTART", pro: .power, action: { confirming = .restart }) {
                             KeyIcon("arrow.clockwise")
                         }
-                        DeckKey(echo: "SHUT DOWN", action: { confirming = .shutDown }) {
+                        DeckKey(echo: "SHUT DOWN", pro: .power, action: { confirming = .shutDown }) {
                             KeyIcon("power")
                         }
                     }

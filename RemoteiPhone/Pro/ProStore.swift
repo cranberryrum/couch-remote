@@ -61,7 +61,7 @@ enum Plan: String, CaseIterable, Identifiable {
 
     /// Shown only in test builds while the App Store hasn't answered (e.g. a simulator launched
     /// without the StoreKit configuration). Real users always see the App Store's own prices.
-    var placeholderPrice: String { "$3.99" }
+    var placeholderPrice: String { "$9.99" }
 
     init?(productID: String) {
         guard let plan = Plan.allCases.first(where: { $0.productID == productID }) else { return nil }

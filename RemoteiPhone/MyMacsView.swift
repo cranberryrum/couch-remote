@@ -84,7 +84,8 @@ struct MyMacsView: View {
                 Spacer(minLength: 0)
             }
 
-            if let notice = client.notice {
+            // A Mac too old to connect that also can't update itself gets one banner (below), not two.
+            if let notice = client.notice, !(legacyMac != nil && client.tooOldMacID == legacyMac?.macID) {
                 Banner(text: notice, symbol: "info.circle.fill") { client.notice = nil }
             }
             if let update = client.macUpdate, update.version != dismissedMacUpdate {
@@ -95,7 +96,9 @@ struct MyMacsView: View {
             }
             if let mac = legacyMac {
                 Banner(
-                    text: "The app on \(mac.displayName) is an older version. Update it once and it will tell you about new versions from then on: tap “Get the Mac app” below.",
+                    text: client.tooOldMacID == mac.macID
+                        ? "The app on \(mac.displayName) is too old to control from this iPhone. Update it once: tap “Get the Mac app” below. After that it updates itself."
+                        : "The app on \(mac.displayName) is an older version. Update it once and it will tell you about new versions from then on: tap “Get the Mac app” below.",
                     symbol: "arrow.down.circle.fill"
                 ) { dismissedLegacyMacNotice = true }
             }

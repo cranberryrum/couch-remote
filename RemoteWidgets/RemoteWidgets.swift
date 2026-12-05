@@ -35,7 +35,7 @@ private extension Color {
     }
 }
 
-private enum WidgetLinks {
+enum WidgetLinks {
     static func remote(_ macID: UUID?) -> URL {
         var components = URLComponents()
         components.scheme = "couchremote"
@@ -51,6 +51,40 @@ private enum WidgetLinks {
 private func resolvedMac(_ entity: MacEntity?) -> PairedMac? {
     let macs = SharedPairings.pairedMacs()
     return entity.flatMap { picked in macs.first { $0.macID == picked.id } } ?? SharedPairings.defaultMac()
+}
+
+/// The entry now and, during the trial, one more at its end, so the widget locks itself on time.
+/// The app reloads every widget whenever Pro changes (bought, restored, trial started).
+private func proTimeline<Entry: TimelineEntry>(_ make: (Date, Bool) -> Entry) -> Timeline<Entry> {
+    let now = Date.now
+    let until = SharedPairings.proUntil()
+    let isPro = until > now
+    var entries = [make(now, isPro)]
+    if isPro, until < now.addingTimeInterval(60 * 60 * 24 * 365) { entries.append(make(until, false)) }
+    return Timeline(entries: entries, policy: .never)
+}
+
+/// The gold button a widget wears once the trial is over. The whole widget opens the paywall.
+private struct GetProButton: View {
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 10, weight: .bold))
+            Text("GET PRO")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .tracking(0.8)
+        }
+        .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.02))
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .background(
+            Capsule().fill(LinearGradient(colors: [Color(red: 1.0, green: 0.80, blue: 0.42), Color(red: 1.0, green: 0.58, blue: 0.30)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .shadow(color: .black.opacity(0.2), radius: 5, y: 2)
+        .widgetAccentable()
+        .accessibilityLabel("Get Pro to use this widget")
+    }
 }
 
 /// "WORK LAPTOP" on a strip of the remote's dark glass, with a small light when a Mac is paired.
@@ -155,9 +189,20 @@ private struct CommandKey: View {
     let command: MacCommand
     let mac: MacEntity?
     let palette: WidgetPalette
+    /// After the trial without Pro: drawn dimmed, and does nothing.
+    var locked = false
 
     var body: some View {
-        Button(intent: RunMacCommandIntent(command: command, mac: mac)) {
+        if locked {
+            face.opacity(0.4).accessibilityHidden(true)
+        } else {
+            Button(intent: RunMacCommandIntent(command: command, mac: mac)) { face }
+                .buttonStyle(.plain)
+                .accessibilityLabel(command.title)
+        }
+    }
+
+    private var face: some View {
             Group {
                 if command == .playPause {
                     WidgetPlayPauseIcon(palette: palette)
@@ -169,9 +214,6 @@ private struct CommandKey: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WidgetKeyFace(palette: palette))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(command.title)
     }
 
     /// The remote's own glyphs.
@@ -208,6 +250,7 @@ struct RemoteEntry: TimelineEntry {
     let macName: String?
     let macID: UUID?
     let extraKey: MacCommand
+    var isPro = true
 }
 
 struct RemoteProvider: AppIntentTimelineProvider {
@@ -216,18 +259,19 @@ struct RemoteProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: RemoteWidgetConfiguration, in context: Context) async -> RemoteEntry {
-        entry(configuration)
+        // The gallery shows what the widget does, not the lock.
+        entry(configuration, at: .now, isPro: context.isPreview || SharedPairings.proUntil() > .now)
     }
 
     func timeline(for configuration: RemoteWidgetConfiguration, in context: Context) async -> Timeline<RemoteEntry> {
-        // Nothing here changes on its own: the app reloads widgets when Macs are paired or renamed.
-        Timeline(entries: [entry(configuration)], policy: .never)
+        // Nothing else changes on its own: the app reloads widgets when Macs are paired or renamed.
+        proTimeline { date, isPro in entry(configuration, at: date, isPro: isPro) }
     }
 
-    private func entry(_ configuration: RemoteWidgetConfiguration) -> RemoteEntry {
+    private func entry(_ configuration: RemoteWidgetConfiguration, at date: Date, isPro: Bool) -> RemoteEntry {
         let mac = resolvedMac(configuration.mac)
-        return RemoteEntry(date: .now, mac: configuration.mac, macName: mac?.displayName, macID: mac?.macID,
-                           extraKey: configuration.extraKey)
+        return RemoteEntry(date: date, mac: configuration.mac, macName: mac?.displayName, macID: mac?.macID,
+                           extraKey: configuration.extraKey, isPro: isPro)
     }
 }
 
@@ -258,14 +302,14 @@ struct RemoteWidgetView: View {
             default: small
             }
         }
-        .widgetURL(WidgetLinks.remote(entry.macID))
+        .widgetURL(entry.isPro ? WidgetLinks.remote(entry.macID) : WidgetLinks.pro)
         .containerBackground(for: .widget) {
             family == .accessoryRectangular ? Color.clear : palette.shell
         }
     }
 
     private func key(_ command: MacCommand) -> CommandKey {
-        CommandKey(command: command, mac: entry.mac, palette: palette)
+        CommandKey(command: command, mac: entry.mac, palette: palette, locked: !entry.isPro)
     }
 
     /// Mac name, then the wide play key over volume down and up, in one tray.
@@ -286,6 +330,7 @@ struct RemoteWidgetView: View {
                     }
                 }
             }
+            .overlay { if !entry.isPro { GetProButton() } }
         }
     }
 
@@ -293,7 +338,7 @@ struct RemoteWidgetView: View {
     private var medium: some View {
         let gap = WidgetKeyMetrics.gap
         return VStack(spacing: 6) {
-            GlassLabel(name: entry.macName, palette: palette, trailing: "OPEN REMOTE ›")
+            GlassLabel(name: entry.macName, palette: palette, trailing: entry.isPro ? "OPEN REMOTE ›" : nil)
             WidgetKeyTray(palette: palette) {
                 Grid(horizontalSpacing: gap, verticalSpacing: gap) {
                     GridRow {
@@ -309,6 +354,7 @@ struct RemoteWidgetView: View {
                     }
                 }
             }
+            .overlay { if !entry.isPro { GetProButton() } }
         }
     }
 
@@ -319,6 +365,11 @@ struct RemoteWidgetView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1)
                 .widgetAccentable()
+            if !entry.isPro {
+                Label("Get Pro to use", systemImage: "lock.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            } else {
             HStack(spacing: 4) {
                 ForEach([MacCommand.previousTrack, .playPause, .nextTrack], id: \.self) { command in
                     Button(intent: RunMacCommandIntent(command: command, mac: entry.mac)) {
@@ -330,6 +381,7 @@ struct RemoteWidgetView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(command.title)
                 }
+            }
             }
         }
     }
@@ -351,33 +403,51 @@ struct MacKeyEntry: TimelineEntry {
     let date: Date
     let command: MacCommand
     let mac: MacEntity?
+    var isPro = true
 }
 
 struct MacKeyProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> MacKeyEntry { MacKeyEntry(date: .now, command: .playPause, mac: nil) }
 
     func snapshot(for configuration: MacKeyWidgetConfiguration, in context: Context) async -> MacKeyEntry {
-        MacKeyEntry(date: .now, command: configuration.command, mac: configuration.mac)
+        MacKeyEntry(date: .now, command: configuration.command, mac: configuration.mac,
+                    isPro: context.isPreview || SharedPairings.proUntil() > .now)
     }
 
     func timeline(for configuration: MacKeyWidgetConfiguration, in context: Context) async -> Timeline<MacKeyEntry> {
-        Timeline(entries: [MacKeyEntry(date: .now, command: configuration.command, mac: configuration.mac)], policy: .never)
+        proTimeline { date, isPro in MacKeyEntry(date: date, command: configuration.command, mac: configuration.mac, isPro: isPro) }
     }
 }
 
 struct MacKeyWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "com.adityakolte.couchremote.ios.mac-key", intent: MacKeyWidgetConfiguration.self, provider: MacKeyProvider()) { entry in
-            Button(intent: RunMacCommandIntent(command: entry.command, mac: entry.mac)) {
-                ZStack {
-                    AccessoryWidgetBackground()
-                    Image(systemName: CommandKey.glyph(entry.command))
-                        .font(.system(size: 20, weight: .semibold))
+            Group {
+                if entry.isPro {
+                    Button(intent: RunMacCommandIntent(command: entry.command, mac: entry.mac)) {
+                        ZStack {
+                            AccessoryWidgetBackground()
+                            Image(systemName: CommandKey.glyph(entry.command))
+                                .font(.system(size: 20, weight: .semibold))
+                                .widgetAccentable()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(entry.command.title)
+                } else {
+                    // After the trial: a lock that opens the paywall.
+                    ZStack {
+                        AccessoryWidgetBackground()
+                        VStack(spacing: 1) {
+                            Image(systemName: "lock.fill").font(.system(size: 14, weight: .semibold))
+                            Text("PRO").font(.system(size: 9, weight: .bold, design: .monospaced))
+                        }
                         .widgetAccentable()
+                    }
+                    .widgetURL(WidgetLinks.pro)
+                    .accessibilityLabel("Get Pro to use this key")
                 }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(entry.command.title)
             .containerBackground(for: .widget) { Color.clear }
         }
         .configurationDisplayName("Mac Key")
@@ -507,7 +577,7 @@ struct MacAppsWidgetView: View {
 
     var body: some View {
         VStack(spacing: family == .systemMedium ? 8 : 6) {
-            GlassLabel(name: entry.macName, palette: palette, trailing: entry.isPro ? nil : "PRO")
+            GlassLabel(name: entry.macName, palette: palette)
             WidgetKeyTray(palette: palette) {
                 let gap = WidgetKeyMetrics.gap
                 if family == .systemMedium {
@@ -521,6 +591,7 @@ struct MacAppsWidgetView: View {
                     }
                 }
             }
+            .overlay { if !entry.isPro { GetProButton() } }
         }
         .widgetURL(entry.isPro ? WidgetLinks.remote(entry.macID) : WidgetLinks.pro)
         .containerBackground(for: .widget) { palette.shell }
@@ -536,7 +607,7 @@ struct MacAppsWidgetView: View {
             .accessibilityLabel("Open \(app.name) on the Mac")
         } else {
             face(slot, named: named)
-                .opacity(entry.isPro ? 1 : 0.5)
+                .opacity(entry.isPro ? 1 : 0.4)
         }
     }
 

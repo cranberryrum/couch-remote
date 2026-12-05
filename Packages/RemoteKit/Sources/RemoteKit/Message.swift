@@ -109,6 +109,37 @@ public struct ClipboardPart: Sendable, Equatable {
     }
 }
 
+/// A place the Mac can play sound: its speakers, headphones, a display, AirPods…
+public struct SoundOutput: Sendable, Equatable, Identifiable {
+    public enum Kind: UInt8, Sendable {
+        case builtIn = 0, headphones = 1, bluetooth = 2, display = 3, airPlay = 4, usb = 5
+        /// Anything else, including kinds a newer Mac knows and this build doesn't.
+        case other = 255
+    }
+
+    /// The Mac's own ID for the device. Good while the phone is connected.
+    public var id: UInt32
+    public var name: String
+    public var kind: Kind
+    /// Where the Mac plays sound now.
+    public var isCurrent: Bool
+
+    public init(id: UInt32, name: String, kind: Kind, isCurrent: Bool) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.isCurrent = isCurrent
+    }
+}
+
+/// The phone asking about the Mac's sound outputs.
+public enum SoundCommand: Sendable, Equatable {
+    /// Send the list (`soundOutputs`).
+    case list
+    /// Play sound here from now on; the Mac answers with the new list.
+    case select(id: UInt32)
+}
+
 /// Why the Mac closed the link. The phone must not auto-retry after any of these.
 public enum DisconnectReason: UInt8, Sendable, CaseIterable {
     case userRequested = 0
@@ -183,6 +214,10 @@ public enum Message: Sendable, Equatable {
     case appAction(AppAction, bundleID: String)
     /// Phone → Mac (protocol 4): pointer size, or find the pointer.
     case pointer(PointerCommand)
+    /// Phone → Mac: list or switch sound outputs. Protocol 4.
+    case sound(SoundCommand)
+    /// Mac → phone: every sound output, at most `maxSoundOutputs`. Protocol 4.
+    case soundOutputs([SoundOutput])
 }
 
 extension Message {
@@ -204,7 +239,7 @@ extension Message {
         version >= minimumPeerVersion
     }
 
-    /// The first version with `system`, `openURL`, `clipboard`, the app launcher and `pointer`. An older Mac skips them without
+    /// The first version with `system`, `openURL`, `clipboard`, the app launcher, `pointer` and `sound`. An older Mac skips them without
     /// a word, so the phone hides those controls until the Mac says (in `welcome`) it has them.
     public static let macActionsVersion: UInt8 = 4
 
@@ -216,6 +251,9 @@ extension Message {
     public static let pointerSizeRange: ClosedRange<UInt8> = 10...40
 
     public static let maxNameLength = 64
+    public static let maxSoundOutputs = 32
+    /// A sound output's name, in UTF-8 bytes.
+    public static let maxSoundOutputNameBytes = 120
     public static let maxTextBytes = 200
     /// A longer link isn't sent as a link (cutting it would open the wrong page); send it to the
     /// clipboard instead.

@@ -101,7 +101,7 @@ struct GetMacAppSheet: View {
 }
 
 extension View {
-    /// The Get-the-Mac-app sheet, styled like the Controls sheet.
+    /// The Get-the-Mac-app sheet.
     func getMacAppSheet(isPresented: Binding<Bool>, theme: Theme) -> some View {
         sheet(isPresented: isPresented) {
             GetMacAppSheet()
