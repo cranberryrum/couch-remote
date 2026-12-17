@@ -46,50 +46,65 @@ Pause, skip and turn it up without leaving the couch. Your iPhone becomes a remo
 ## Description
 
 ```
-Turn your iPhone into a remote, keyboard and trackpad for your Mac. Watch from bed or the couch without getting up to reach your laptop.
+Turn your iPhone or iPad into a remote, keyboard and trackpad for your Mac. Watch from bed or the couch without getting up to reach your laptop.
 
-WHAT YOU CAN DO
-• Move the cursor, tap to click, double-tap, right-click and drag
+FREE, ON ONE MAC
+• Move the pointer, tap to click, double-tap, right-click and drag
 • Scroll with two fingers, with natural momentum
 • Pinch to zoom the page
 • Swipe with three fingers for Mission Control, App Exposé and switching desktops
-• Play/pause, skip and volume from one row of buttons
-• Fullscreen, mute and Escape in the Controls sheet
+• Play, pause, skip and change the volume
 • Type on your Mac with your iPhone's keyboard, including dictation, Esc, Tab, arrows and ⌘
+• Paste what you copied on your iPhone straight onto the Mac
 
 COUCH REMOTE PRO
-Try everything free for 7 days. Then unlock Pro once, for good: no subscription.
+Everything is free for 7 days from your first connection. After that, Pro is a one-time purchase. No subscription.
 • All your Macs: pair as many as you like and switch in a tap
+• App switcher: open, switch to and quit your Mac's apps
+• Sleep, lock, restart or shut down the Mac, or turn its screen off
 • Sleep timer: your Mac sleeps on time, even after your phone locks
+• Widgets and Control Center controls
+• Shortcuts and Siri
+• Send links and text to the Mac from any app's share sheet
+• Air Mouse: point your phone to move the pointer, like a TV remote
+• Sound output: switch between speakers, headphones and the TV
+• A bigger pointer you can see from across the room
 • Night mode: a dim, warm remote that won't light up the room
-• Brightness and zoom
-• Captions and tab switching
-Without Pro, the remote, trackpad and keyboard keep working on one Mac.
+• Brightness, zoom, captions and browser tabs
+Control Center controls need iOS 18 or later.
 
 PRIVATE BY DESIGN
-Pair once by scanning a QR code on your Mac, or by typing a 6-digit code if you can't use the camera. After that your iPhone and Mac talk directly over your own Wi-Fi, encrypted with a key only the two of them share. No accounts, no servers, no ads, no tracking.
+Pair once by scanning a QR code on your Mac, or by typing a 6-digit code. After that your iPhone and Mac talk directly over your own Wi-Fi, encrypted with a key only the two of them share. No account, no ads, no tracking.
 
 SET UP IN A MINUTE
-Couch Remote works with its small free companion app on your Mac:
+Couch Remote needs its small free companion app on your Mac:
 1. On your Mac, download it from github.com/cranberryrum/couch-remote (macOS 14 or later).
 2. Open it and allow Accessibility access, so it can move the pointer and press keys.
 3. Choose "Pair iPhone" from its menu-bar icon, then scan the code with this app or type the code under it.
-Your iPhone and Mac need to be on the same Wi-Fi network.
+Your iPhone and Mac need to be on the same Wi-Fi network. Some features need version 0.4.0 or later of the Mac app.
 ```
 
 The first line is the hook, because only about three lines show before "more". Pro is spelled out
 in its own section with "no subscription" up front: one-time prices convert better when people
-don't have to hunt for the catch. Desktop switching and the code pairing need Mac app 0.3.3 or later.
+don't have to hunt for the catch. No price in the text, because it differs by country. Desktop switching
+and the code pairing need Mac app 0.3.3 or later; the app switcher, power, paste, pointer size and sound
+output need 0.4.0.
 
 ## What's New (0.4.0)
 
 ```
-• Couch Remote Pro: try everything free for 7 days, then unlock it once for good. No subscription.
+• Couch Remote Pro: everything free for 7 days, then a one-time purchase. No subscription.
 • Already using Couch Remote? Pro is yours, free, as a thank-you.
-• New setup screen that shows how far along your Mac is
+• Switch, open and quit your Mac's apps
+• Sleep, lock, restart or shut down your Mac
+• Widgets, Control Center controls, Shortcuts and Siri
+• Send links and text to your Mac
+• Air Mouse: point your phone to move the pointer
+• Change the Mac's sound output, and make its pointer bigger
+• Made for iPad, upright and sideways
 • No camera? Pair by typing a 6-digit code from your Mac
 • Three-finger swipes for Mission Control, App Exposé and switching desktops
-• A fresh look throughout
+For the new features, update the Mac app to 0.4.0.
 ```
 
 ## In-app purchase (App Store Connect → Monetization → In-App Purchases)
@@ -101,7 +116,7 @@ don't have to hunt for the catch. Desktop switching and the code pairing need Ma
 - Display name: `Couch Remote Pro`
 - Description (55 max): `Every Pro feature, yours for good. No subscription.`
 - Review screenshot: the paywall
-- Review note: "The 7-day trial starts on the first connection to a Mac and is local to the device. No account or server. Pro is a one-time unlock."
+- Review note: "Pro is a one-time unlock. To find it without a Mac: open the app and tap 'See what's in Pro' on the setup screen. The 7-day trial starts on the first connection to a Mac, and its terms are shown before that."
 - Family Sharing: your call. Recommended on: it costs little and reads as generous
 
 ## App Privacy (App Store Connect → App Privacy)
@@ -160,22 +175,49 @@ ID and notarized by Apple):
 
 https://github.com/cranberryrum/couch-remote/releases/latest/download/CouchRemote.dmg
 
-To test:
-1. On a Mac (macOS 14 or later), open the DMG and drag Couch Remote to Applications, then open it.
+In-app purchase: Couch Remote Pro, a one-time non-consumable. You can see it without a Mac: on
+first launch, tap "See what's in Pro" on the setup screen. Once connected, tap the "Trial" chip on
+My Macs. Restore is at the bottom of the same page.
+
+To test with a Mac:
+1. On a Mac (macOS 14 or later), open the DMG and drag CouchRemote to Applications, then open it.
    It lives in the menu bar.
 2. When asked, allow it in System Settings → Privacy & Security → Accessibility. This is what lets
    it move the pointer and type.
-3. Click the menu bar icon → "Show pairing code". A QR code and a 6-digit code appear.
+3. Click the menu bar icon → "Pair iPhone" (or "Show pairing code" in the welcome window). A QR
+   code and a 6-digit code appear.
 4. On the iPhone (same Wi-Fi network), tap "Scan pairing code" and scan the QR code, or tap
-   "Enter code instead" and type the 6 digits. Allow Local Network access when iOS asks.
+   "No camera? Enter code" and type the 6 digits. Allow Local Network access when iOS asks.
 5. The remote opens: drag on the trackpad to move the pointer, tap to click, use two fingers to
    scroll, and the keyboard button to type.
 
-No account, no server: the phone talks only to the Mac, directly over the local network.
+The 7-day trial: the setup screen shows its length, what happens afterwards and the price before
+anything starts. It begins on the first connection to a Mac and needs no payment. After it ends,
+the trackpad, keyboard and media keys keep working on one Mac; the Pro page offers the purchase
+and "Continue free".
 
-In-app purchase: Couch Remote Pro ($9.99, one time). The 7-day trial starts on the first
-connection to a Mac and is local to the device. After it ends, the free plan keeps one Mac and
-the basic remote; the paywall offers Pro and "Continue with Free".
+No account and no server: the phone talks only to the Mac, directly over the local network.
 
-"Request a feature" (About → Request a feature) sends the idea to the developer through the
-app's CloudKit public database; it is never shown to other users.
+"Request a feature" (My Macs → the info button → Request a feature) sends the idea to the
+developer through the app's CloudKit public database; it is never shown to other users.
+```
+
+Attach a short screen recording of the iPhone controlling a Mac, in case the reviewer has no Mac set up.
+
+## iPad screenshots (13-inch, 2064 × 2752, portrait)
+
+`ipad-native-13-inch/` holds captures of the app running natively on the iPad Pro 13-inch
+simulator, with the new iPad layout. The older `03-ipad-13-inch/` set (iPhone captures framed for
+iPad) is still there; upload one set or the other, not both.
+
+| File | Ready? | Note |
+| --- | --- | --- |
+| `01-remote.png` | Draft | Debug preview with no Mac: the header says "MAC" with no name. Retake while connected to a real Mac. |
+| `02-my-macs.png` | Yes | Sample Macs, all offline. |
+| `03-setup.png` | Yes | "Mac ready to pair", with a sample Mac name. |
+| `04-keyboard.png` | Draft | The simulator keyboard shows a Hindi key. Retake with only the English keyboard on. |
+
+- Debug UI (the ladybug icon, the preview's Done button) was painted over with the flat background
+  colour. Nothing in the app's code was changed for the screenshots.
+- No paywall shot: a command-line build has no StoreKit configuration, so the paywall shows
+  "Couldn't reach the App Store". Take it from an Xcode Run, which uses the StoreKit config.
