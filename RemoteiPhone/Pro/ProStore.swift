@@ -59,9 +59,11 @@ enum Plan: String, CaseIterable, Identifiable {
 
     var title: String { "Pro" }
 
-    /// Shown only in test builds while the App Store hasn't answered (e.g. a simulator launched
+    #if DEBUG
+    /// Shown only in builds run from Xcode while the App Store hasn't answered (e.g. a simulator launched
     /// without the StoreKit configuration). Real users always see the App Store's own prices.
     var placeholderPrice: String { "$9.99" }
+    #endif
 
     init?(productID: String) {
         guard let plan = Plan.allCases.first(where: { $0.productID == productID }) else { return nil }
@@ -89,22 +91,22 @@ final class ProStore {
     /// Advances every minute so trial countdowns and expiry update on screen.
     private(set) var now = Date()
 
-    /// Test builds only: pretend to own a plan. Stored, so it survives relaunches while testing.
+    // Compiled into builds run from Xcode only: TestFlight and App Review both run Release builds
+    // against the sandbox, and neither may contain the debug panel or the pretend purchase.
+    #if DEBUG
+    /// Pretend to own a plan. Stored, so it survives relaunches while testing.
     var debugOwned: ProSource? {
         didSet { defaults.set(debugOwned?.rawValue, forKey: Keys.debugOwned) }
     }
     /// Facts about the install, shown in the debug panel.
     private(set) var originalBuild: String?
     private(set) var storeEnvironment: String?
-    /// Builds run from Xcode only. Decided at compile time on purpose: TestFlight and App Review
-    /// both run Release builds against the sandbox, and neither may see the debug panel or the
-    /// pretend purchase.
-    let isTestBuild: Bool
+    #endif
 
     var access: Access {
-        // Only in test builds: the setting is stored, so a tester who later installs the App Store
-        // version would otherwise keep a pretend purchase.
-        if isTestBuild, let debugOwned { return .pro(debugOwned) }
+        #if DEBUG
+        if let debugOwned { return .pro(debugOwned) }
+        #endif
         if isEarlySupporter { return .pro(.earlySupporter) }
         if purchased.contains(.lifetime) { return .pro(.lifetime) }
         guard let trialStartedAt else { return .trialNotStarted }
@@ -146,7 +148,9 @@ final class ProStore {
         static let trialStart = "pro.trialStart"
         static let earlySupporter = "pro.earlySupporter"
         static let evaluated = "pro.evaluated"
+        #if DEBUG
         static let debugOwned = "pro.debugOwned"
+        #endif
         static let freeMac = "pro.freeMac"
     }
 
@@ -155,12 +159,6 @@ final class ProStore {
     /// supporters even when the App Store can't be asked (offline, TestFlight).
     init(hadPairedMacs: Bool, secrets: SecretStore = KeychainSecretStore(service: "com.adityakolte.couchremote.ios")) {
         self.secrets = secrets
-        #if DEBUG
-        isTestBuild = true
-        #else
-        isTestBuild = false
-        #endif
-
         if let data = secrets.read(Keys.trialStart),
            let seconds = Double(String(decoding: data, as: UTF8.self)) {
             trialStartedAt = Date(timeIntervalSince1970: seconds)
@@ -170,9 +168,11 @@ final class ProStore {
             if hadPairedMacs && trialStartedAt == nil { markEarlySupporter() }
             try? secrets.write(Data("1".utf8), account: Keys.evaluated)
         }
+        #if DEBUG
         if let raw = defaults.string(forKey: Keys.debugOwned) {
             debugOwned = ProSource(rawValue: raw)
         }
+        #endif
         freeMacID = defaults.string(forKey: Keys.freeMac).flatMap(UUID.init(uuidString:))
 
         updatesTask = Task { [weak self] in
@@ -262,8 +262,10 @@ final class ProStore {
     private func checkOriginalPurchase() async {
         guard let result = try? await AppTransaction.shared,
               case .verified(let transaction) = result else { return }
+        #if DEBUG
         originalBuild = transaction.originalAppVersion
         storeEnvironment = transaction.environment.rawValue
+        #endif
         // Only trust the build number in production: Xcode and TestFlight always report "1.0".
         guard transaction.environment == .production,
               let build = Int(transaction.originalAppVersion),
@@ -273,7 +275,18 @@ final class ProStore {
 
     func price(_ plan: Plan) -> String? {
         if let product = products[plan] { return product.displayPrice }
-        return isTestBuild ? plan.placeholderPrice : nil
+        #if DEBUG
+        return plan.placeholderPrice
+        #else
+        return nil
+        #endif
+    }
+
+    /// What people read before the trial starts (App Review guideline 3.1.1): how long it lasts,
+    /// what needs Pro afterwards, and what it costs. The paywall behind it lists both sides.
+    var trialNotice: String {
+        let purchase = price(.lifetime).map { "a one-time \($0) purchase" } ?? "a one-time purchase"
+        return "Everything is free for 7 days from your first connection. After that, Pro features need \(purchase)."
     }
 
     @discardableResult
@@ -316,6 +329,7 @@ final class ProStore {
         return false
     }
 
+    #if DEBUG
     // MARK: Debug (test builds)
 
     enum DebugTrial: String, CaseIterable, Identifiable {
@@ -344,4 +358,5 @@ final class ProStore {
             secrets.delete(Keys.earlySupporter)
         }
     }
+    #endif
 }

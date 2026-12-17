@@ -67,9 +67,19 @@ private struct PairingLinks: ViewModifier {
     let home: HomePull
     @Environment(ProStore.self) private var store
     @Environment(\.presentPro) private var presentPro
+    /// A first Mac scanned with the Camera app: that skips the setup screen and its trial notice,
+    /// so the same notice is shown here before pairing starts the trial.
+    @State private var firstPairing: URL?
 
     func body(content: Content) -> some View {
-        content.onOpenURL { url in
+        content
+        .alert("Pair with this Mac?", isPresented: Binding(get: { firstPairing != nil }, set: { if !$0 { firstPairing = nil } }), presenting: firstPairing) { url in
+            Button("Pair") { client.handle(url: url) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(store.trialNotice)
+        }
+        .onOpenURL { url in
             if url.scheme == "couchremote", url.host == "remote" {
                 openRemote(url)
             } else if url.scheme == "couchremote", url.host == "pro" {
@@ -77,6 +87,8 @@ private struct PairingLinks: ViewModifier {
             } else if let invite = PairingInvite(url: url), !store.isUnlocked,
                !client.pairedMacs.isEmpty, client.mac(invite.macID) == nil {
                 presentPro(.paywall(.locked(.macs)))
+            } else if PairingInvite(url: url) != nil, store.access == .trialNotStarted {
+                firstPairing = url
             } else {
                 client.handle(url: url)
             }

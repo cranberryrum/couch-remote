@@ -45,18 +45,18 @@ struct MyMacsView: View {
                     .font(.largeTitle.bold())
                     .foregroundStyle(theme.foreground)
                 Spacer()
-                if store.isTestBuild {
-                    Button {
-                        presentPro(.debug)
-                    } label: {
-                        Image(systemName: "ladybug")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(theme.secondary)
-                            .frame(width: 40, height: 44)
-                    }
-                    .buttonStyle(IconButtonStyle())
-                    .accessibilityLabel("Debug")
+                #if DEBUG
+                Button {
+                    presentPro(.debug)
+                } label: {
+                    Image(systemName: "ladybug")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(theme.secondary)
+                        .frame(width: 40, height: 44)
                 }
+                .buttonStyle(IconButtonStyle())
+                .accessibilityLabel("Debug")
+                #endif
                 Button {
                     showAbout = true
                 } label: {

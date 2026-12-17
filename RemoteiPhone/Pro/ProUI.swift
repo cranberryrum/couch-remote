@@ -19,7 +19,7 @@ extension Theme {
 /// Every Pro feature, in the order the paywall lists them.
 enum ProFeature: String, CaseIterable, Identifiable {
     case macs, sleepTimer, nightMode, display, videoKeys, apps, power, widgets, shortcuts, sendToMac,
-         volumeButtons, airMouse, pointer, soundOutput, future
+         airMouse, pointer, soundOutput, future
 
     var id: String { rawValue }
 
@@ -35,7 +35,6 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .widgets: "widget.small"
         case .shortcuts: "square.2.layers.3d"
         case .sendToMac: "square.and.arrow.up"
-        case .volumeButtons: "button.vertical.left.press.fill"
         case .airMouse: "gyroscope"
         case .pointer: "cursorarrow"
         case .soundOutput: "headphones"
@@ -55,7 +54,6 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .widgets: "Widgets and controls"
         case .shortcuts: "Shortcuts and Siri"
         case .sendToMac: "Send to Mac"
-        case .volumeButtons: "Volume buttons"
         case .airMouse: "Air Mouse"
         case .pointer: "Bigger pointer"
         case .soundOutput: "Sound output"
@@ -75,7 +73,6 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .widgets: "Play, pause and change the volume from the Home Screen, Lock Screen and Control Center."
         case .shortcuts: "Run Mac commands, open links and apps from Shortcuts, Siri and automations."
         case .sendToMac: "Share a link or text from any app and it lands on the Mac."
-        case .volumeButtons: "Your iPhone's volume buttons turn the Mac up and down."
         case .airMouse: "Point your phone to move the pointer, like a TV remote."
         case .pointer: "Make the Mac's pointer easy to see from across the room."
         case .soundOutput: "Switch the Mac between speakers, headphones, AirPods and the TV."
@@ -96,7 +93,6 @@ enum ProFeature: String, CaseIterable, Identifiable {
         case .widgets: "Widgets are Pro"
         case .shortcuts: "Shortcuts are Pro"
         case .sendToMac: "Send to Mac is Pro"
-        case .volumeButtons: "Volume buttons are Pro"
         case .airMouse: "Air Mouse is Pro"
         case .pointer: "A bigger pointer is Pro"
         case .soundOutput: "Sound output is Pro"
@@ -448,23 +444,6 @@ struct FeatureScene: View {
                     }
                 }
             }
-        case .volumeButtons:
-            // The side buttons going up, then down.
-            let level = [4, 5, 6, 7, 6, 5, 4, 3][tick % 8]
-            HStack(spacing: 14) {
-                Text(tick % 8 < 4 ? "VOL +" : "VOL −")
-                    .font(Faces.label(11)).tracking(1.2)
-                    .foregroundStyle(dim)
-                    .frame(width: 54, alignment: .leading)
-                HStack(spacing: 4) {
-                    ForEach(0..<10, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(i < level ? ink : dim.opacity(0.35))
-                            .frame(width: 8, height: 26)
-                    }
-                }
-                .animation(Motion.easeOut(0.3), value: level)
-            }
         case .pointer:
             // The pointer growing, then settling, like finding it across the room.
             let big = tick % 3 == 0
@@ -583,9 +562,11 @@ enum ProSheet: Identifiable {
     case purchased
     case earlySupporter
     case chooseFreeMac([PairedMac])
+    #if DEBUG
     case debug
     /// Debug: the remote screen without a connection.
     case remotePreview
+    #endif
 
     var id: String {
         switch self {
@@ -594,17 +575,21 @@ enum ProSheet: Identifiable {
         case .purchased: "purchased"
         case .earlySupporter: "earlySupporter"
         case .chooseFreeMac: "chooseFreeMac"
+        #if DEBUG
         case .debug: "debug"
         case .remotePreview: "remotePreview"
+        #endif
         }
     }
 }
 
 extension ProSheet {
-    var isDebug: Bool { if case .debug = self { true } else { false } }
     var isFullScreen: Bool {
         switch self {
-        case .paywall, .remotePreview: true
+        case .paywall: true
+        #if DEBUG
+        case .remotePreview: true
+        #endif
         default: false
         }
     }
@@ -682,7 +667,10 @@ private struct ProPresenter: ViewModifier {
 
     private func sheetView(for item: ProSheet) -> some View {
         // Pro screens wear the same shell as the rest of the app; only the debug panel stays classic.
-        let sheetTheme = item.isDebug ? Theme(night: theme.night, classic: true) : Theme(night: theme.night)
+        var sheetTheme = Theme(night: theme.night)
+        #if DEBUG
+        if case .debug = item { sheetTheme = Theme(night: theme.night, classic: true) }
+        #endif
         return ProSheetContent(item: item, client: client) { follow in next = follow }
             .environment(store)
             .environment(\.theme, sheetTheme)
@@ -726,6 +714,7 @@ private struct ProSheetContent: View {
             case .chooseFreeMac(let macs):
                 FreeMacPicker(macs: macs)
                     .sheetDetents([.medium, .large])
+            #if DEBUG
             case .debug:
                 DebugPanel(client: client)
                     .presentationDetents([.large])
@@ -734,6 +723,7 @@ private struct ProSheetContent: View {
                     RemotePreview(client: client)
                         .presentationDetents([.large])
                 }
+            #endif
             }
         }
         .presentationDragIndicator(.visible)
@@ -742,7 +732,11 @@ private struct ProSheetContent: View {
     }
 }
 
-// MARK: Gating
+/// One-time screens, remembered per install.
+enum ProFlags {
+    static let trialEndedShown = "pro.trialEndedShown"
+    static let earlySupporterThanked = "pro.earlySupporterThanked"
+}
 
 // MARK: Status chips and cards
 
@@ -796,6 +790,7 @@ struct ProStatusChip: View {
     }
 }
 
+#if DEBUG
 /// The remote screen with no Mac connected, to review the layout in the simulator.
 private struct RemotePreview: View {
     let client: RemoteClient
@@ -816,4 +811,4 @@ private struct RemotePreview: View {
             .preferredColorScheme(Theme(night: night).colorScheme)
     }
 }
-
+#endif

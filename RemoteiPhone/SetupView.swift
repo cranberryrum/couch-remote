@@ -14,6 +14,8 @@ struct SetupView: View {
     let enterCode: () -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(ProStore.self) private var store
+    @Environment(\.presentPro) private var presentPro
     @State private var showHelp = false
 
     private enum Stage: Equatable {
@@ -41,7 +43,28 @@ struct SetupView: View {
     var body: some View {
         let stage = stage
         VStack(spacing: 14) {
+            // The keys below stay on screen whatever the phone or text size: the display gives up
+            // height first, and if that isn't enough the steps scroll.
+            ViewThatFits(in: .vertical) {
+                steps(stage)
+                ScrollView { steps(stage) }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            keys(stage)
+        }
+        .animation(Motion.standard, value: stage)
+        .sheet(isPresented: $showHelp) {
+            SetupHelpSheet()
+                .environment(\.theme, theme)
+        }
+    }
+
+    private func steps(_ stage: Stage) -> some View {
+        VStack(spacing: 14) {
             SetupDisplay(mac: stage.mac, ready: stage.isReady)
+                .layoutPriority(1)
 
             Shelf(title: "On your Mac", innerRadius: KeyMetrics.keyRadius, inset: KeyMetrics.gap) {
                 Text("MACOS 14+")
@@ -56,43 +79,56 @@ struct SetupView: View {
                 }
             }
 
-            Spacer(minLength: 0)
+            if store.access == .trialNotStarted { trialNotice }
+        }
+    }
 
-            VStack(spacing: 2) {
-                KeyCluster {
-                    if stage.isReady {
-                        Button(action: scan) {
-                            Label("Scan pairing code", systemImage: "qrcode.viewfinder")
-                        }
-                        .buttonStyle(ProButtonStyle(tray: false))
-                        .transition(.opacity)
-                    } else {
-                        HStack(spacing: KeyMetrics.gap) {
-                            HomeKey(symbol: "square.and.arrow.up", title: "Send Mac app link", action: getMacApp)
-                            HomeKey(symbol: "qrcode.viewfinder", title: "Scan code", action: scan)
-                        }
-                        .transition(.opacity)
+    private func keys(_ stage: Stage) -> some View {
+        VStack(spacing: 2) {
+            KeyCluster {
+                if stage.isReady {
+                    Button(action: scan) {
+                        Label("Scan pairing code", systemImage: "qrcode.viewfinder")
                     }
+                    .buttonStyle(ProButtonStyle(tray: false))
+                    .transition(.opacity)
+                } else {
+                    HStack(spacing: KeyMetrics.gap) {
+                        HomeKey(symbol: "square.and.arrow.up", title: "Send Mac app link", action: getMacApp)
+                        HomeKey(symbol: "qrcode.viewfinder", title: "Scan code", action: scan)
+                    }
+                    .transition(.opacity)
                 }
-                .animation(Motion.standard, value: stage.isReady)
-
-                Button(stage.isReady ? "No camera? Enter code" : "Not finding it?") {
-                    if stage.isReady { enterCode() } else { showHelp = true }
-                }
-                    .font(Faces.label(10.5))
-                    .tracking(1)
-                    .textCase(.uppercase)
-                    .foregroundStyle(theme.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .buttonStyle(IconButtonStyle())
-                    .contentTransition(.opacity)
             }
+            .animation(Motion.standard, value: stage.isReady)
+
+            Button(stage.isReady ? "No camera? Enter code" : "Not finding it?") {
+                if stage.isReady { enterCode() } else { showHelp = true }
+            }
+                .font(Faces.label(10.5))
+                .tracking(1)
+                .textCase(.uppercase)
+                .foregroundStyle(theme.secondary)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .buttonStyle(IconButtonStyle())
+                .contentTransition(.opacity)
         }
-        .animation(Motion.standard, value: stage)
-        .sheet(isPresented: $showHelp) {
-            SetupHelpSheet()
-                .environment(\.theme, theme)
+    }
+
+    /// The deal, before the first connection starts the trial. Opens the paywall, which lists Pro.
+    private var trialNotice: some View {
+        Button { presentPro(.paywall(.browse)) } label: {
+            (Text(store.trialNotice + " ")
+             + Text("See what’s in Pro").fontWeight(.semibold).foregroundStyle(theme.foreground))
+                .font(.footnote)
+                .foregroundStyle(theme.secondary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(IconButtonStyle())
     }
 
     private func step(_ number: Int, _ title: String, done: Bool, chip: String? = nil, action: @escaping () -> Void) -> some View {
@@ -189,7 +225,7 @@ private struct SetupDisplay: View {
             .shadow(color: theme.glass, radius: 4)
             .shadow(color: theme.glass, radius: 10)
         }
-        .frame(height: 236)
+        .frame(minHeight: 120, idealHeight: 120, maxHeight: 236)
         .background {
             shape.fill(theme.glass)
                 .overlay(shape.fill(LinearGradient(colors: [.white.opacity(theme.night ? 0.03 : 0.08), .clear],

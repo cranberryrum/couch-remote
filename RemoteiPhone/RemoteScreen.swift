@@ -13,9 +13,7 @@ struct RemoteScreen: View {
     let home: HomePull
 
     @Environment(\.theme) private var theme
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(ProStore.self) private var store
-    @AppStorage(VolumeButtonsSetting.key) private var volumeButtons = true
     @State private var keyboardActive = false
     @State private var progress: CGFloat = 0
     @State private var echo: String?
@@ -115,16 +113,6 @@ struct RemoteScreen: View {
         }
         .animation(Motion.quick, value: keyboardActive)
         .environment(\.keyEcho, say)
-        .background {
-            if catchesVolumeButtons {
-                VolumeButtonCatcher { up in
-                    idle.noteActivity()
-                    client.send(.media(up ? .volumeUp : .volumeDown))
-                    say(up ? "VOL +" : "VOL −")
-                }
-                .frame(width: 1, height: 1)
-            }
-        }
         .onChange(of: mode) { _, _ in clearEcho() }
         .onAppear { Haptics.prepare() }
         // A bigger pointer is Pro: back to the Mac's own size once the trial is over.
@@ -133,12 +121,6 @@ struct RemoteScreen: View {
                 client.setPointerSize(Message.pointerSizeRange.lowerBound)
             }
         }
-    }
-
-    /// Only while the remote is up, connected and in front, and only with Pro: otherwise the
-    /// buttons are the iPhone's.
-    private var catchesVolumeButtons: Bool {
-        volumeButtons && store.isUnlocked && home.isPresented && client.isConnected && scenePhase == .active
     }
 
     /// Shows what a key just did on the tape, then the mode's name again.
@@ -366,7 +348,6 @@ private struct DisplayHeader: View {
     @Environment(\.presentPro) private var presentPro
 
     @Environment(\.keyEcho) private var keyEcho
-    @AppStorage(VolumeButtonsSetting.key) private var volumeButtons = true
     @AppStorage(AirMouseSetting.key) private var airMouse = false
 
     static func symbol(_ kind: SoundOutput.Kind) -> String {
@@ -481,10 +462,8 @@ private struct DisplayHeader: View {
                 }
                 if store.isUnlocked {
                     Toggle("Air Mouse", systemImage: "gyroscope", isOn: $airMouse)
-                    Toggle("Volume Buttons Control Mac", systemImage: "speaker.wave.2", isOn: $volumeButtons)
                 } else {
                     Button("Air Mouse (Pro)", systemImage: "lock.fill") { presentPro(.paywall(.locked(.airMouse))) }
-                    Button("Volume Buttons Control Mac (Pro)", systemImage: "lock.fill") { presentPro(.paywall(.locked(.volumeButtons))) }
                 }
                 Divider()
                 Button("Disconnect", role: .destructive) { client.disconnect() }

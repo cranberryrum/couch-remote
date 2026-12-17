@@ -1,8 +1,10 @@
+#if DEBUG
 import RemoteKit
 import SwiftUI
 
-/// Test builds only (Xcode and TestFlight): flip the trial and plan state and open every Pro
-/// screen, so each state can be checked without waiting a week or spending money.
+/// Builds run from Xcode only, compiled out of TestFlight and App Store builds: flip the trial and
+/// plan state and open every Pro screen, so each state can be checked without waiting a week or
+/// spending money.
 struct DebugPanel: View {
     let client: RemoteClient?
 
@@ -77,7 +79,6 @@ private struct DebugContent: View {
                     Button("Remote screen (no Mac needed)") { presentPro(.remotePreview) }
                 }
 
-                #if DEBUG
                 Section {
                     Button("Add 3 sample Macs") { client?.debugAddSampleMacs() }
                     Button("Setup: no Mac on the Wi-Fi") { client?.debugNearby = [] }
@@ -87,7 +88,6 @@ private struct DebugContent: View {
                 } footer: {
                     Text("Made-up Macs that show as offline, for reviewing My Macs and the free plan's one-Mac limit. Swipe to forget them. The Setup rows fake an unpaired Mac on the Wi-Fi (seen with no Macs paired).")
                 }
-                #endif
 
                 Section("Reset") {
                     Button("Show the one-time screens again") {
@@ -141,9 +141,4 @@ private struct DebugContent: View {
         }
     }
 }
-
-/// One-time screens, remembered per install.
-enum ProFlags {
-    static let trialEndedShown = "pro.trialEndedShown"
-    static let earlySupporterThanked = "pro.earlySupporterThanked"
-}
+#endif
