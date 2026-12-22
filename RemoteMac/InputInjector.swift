@@ -84,6 +84,7 @@ final class InputInjector {
         // Some pages read movementX/Y, which come from these delta fields.
         event.setIntegerValueField(.mouseEventDeltaX, value: Int64((target.x - origin.x).rounded()))
         event.setIntegerValueField(.mouseEventDeltaY, value: Int64((target.y - origin.y).rounded()))
+        event.flags = []
         event.post(tap: .cghidEventTap)
     }
 
@@ -116,6 +117,8 @@ final class InputInjector {
         }
         guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: cgButton) else { return }
         event.setIntegerValueField(.mouseEventClickState, value: clickState)
+        // Never inherit a modifier: ⌃-click is a right click and ⌘-click opens a new tab.
+        event.flags = []
         event.post(tap: .cghidEventTap)
     }
 
@@ -153,6 +156,7 @@ final class InputInjector {
         }
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: scrollPhase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentumPhase)
+        event.flags = [] // ⌃-scroll would zoom the screen, ⌘-scroll zooms some apps
         event.post(tap: .cghidEventTap)
     }
 
@@ -208,6 +212,18 @@ final class InputInjector {
             event.flags = flags
             event.post(tap: .cghidEventTap)
         }
+        if !modifiers.isEmpty { releaseModifiers() }
+    }
+
+    /// A key event that carries ⌃/⌘/⌥/⇧ in its flags makes macOS record that modifier as held,
+    /// and it stays "held" until a real key change: every later click would then arrive as
+    /// ⌃-click (a right click) or ⌘-click. Posting a flags-changed event with no flags tells the
+    /// system every modifier is up again.
+    private func releaseModifiers() {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: 59, keyDown: false) else { return }
+        event.type = .flagsChanged
+        event.flags = []
+        event.post(tap: .cghidEventTap)
     }
 
     /// ⌃⌘Q, the system's Lock Screen shortcut. Only a fallback: it does nothing if the shortcut was
@@ -219,6 +235,7 @@ final class InputInjector {
             event.flags = [.maskControl, .maskCommand]
             event.post(tap: .cghidEventTap)
         }
+        releaseModifiers()
     }
 
     /// Types arbitrary Unicode (emoji, any language) via `keyboardSetUnicodeString`.
@@ -271,8 +288,10 @@ final class InputInjector {
         let keyType: Int32
         switch key {
         case .playPause: keyType = NX_KEYTYPE_PLAY
-        case .next: keyType = NX_KEYTYPE_NEXT
-        case .previous: keyType = NX_KEYTYPE_PREVIOUS
+        // A real keyboard's ⏭ and ⏮ (F9, F7) send FAST and REWIND; Spotify and the system's
+        // Now Playing only skip tracks on those. NEXT and PREVIOUS are ignored by most players.
+        case .next: keyType = NX_KEYTYPE_FAST
+        case .previous: keyType = NX_KEYTYPE_REWIND
         case .volumeUp: keyType = NX_KEYTYPE_SOUND_UP
         case .volumeDown: keyType = NX_KEYTYPE_SOUND_DOWN
         // Same path as the brightness keys on the keyboard: built-in and Apple displays respond;

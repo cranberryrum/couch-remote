@@ -267,16 +267,17 @@ struct DeckPages: View {
         switch mode {
         case .media:
             DeckGrid {
-                DeckKey(echo: "BACK", firesOnPress: true, repeats: true, action: { client.send(.key(.arrowLeft)) }) {
-                    KeyIcon("backward.fill")
+                // The Mac's own ⏮ / ⏭ keys: Spotify, Music, Podcasts and browser players all follow them.
+                DeckKey(echo: "PREVIOUS TRACK", firesOnPress: true, action: { client.send(.media(.previous)) }) {
+                    KeyIcon("backward.end.fill")
                 }
             } wide: {
                 DeckKey(echo: "PLAY / PAUSE", firesOnPress: true, action: { client.send(.media(.playPause)) }) {
                     PlayPauseIcon()
                 }
             } end: {
-                DeckKey(echo: "FORWARD", firesOnPress: true, repeats: true, action: { client.send(.key(.arrowRight)) }) {
-                    KeyIcon("forward.fill")
+                DeckKey(echo: "NEXT TRACK", firesOnPress: true, action: { client.send(.media(.next)) }) {
+                    KeyIcon("forward.end.fill")
                 }
             } bottom: {
                 DeckKey(echo: "VOL −", firesOnPress: true, repeats: true, action: { client.send(.media(.volumeDown)) }) {
@@ -296,27 +297,34 @@ struct DeckPages: View {
 
         case .video:
             DeckRows {
-                HStackColumns(spans: [2, 1, 1]) {
+                // Arrow keys seek in YouTube and most web players (5 s on YouTube); music apps ignore them.
+                HStackColumns(spans: [1, 2, 1]) {
+                    DeckKey(echo: "SEEK BACK", firesOnPress: true, repeats: true, action: { client.send(.key(.arrowLeft)) }) {
+                        KeyIcon("gobackward")
+                    }
+                    DeckKey(echo: "PLAY / PAUSE", firesOnPress: true, action: { client.send(.media(.playPause)) }) {
+                        PlayPauseIcon()
+                    }
+                    DeckKey(echo: "SEEK FORWARD", firesOnPress: true, repeats: true, action: { client.send(.key(.arrowRight)) }) {
+                        KeyIcon("goforward")
+                    }
+                }
+            } bottom: {
+                HStackColumns(columns: 5, spans: [1, 1, 1, 1, 1]) {
                     DeckKey(echo: "FULLSCREEN", action: { client.send(.key(.f)) }) {
                         KeyIcon("arrow.up.left.and.arrow.down.right")
                     }
                     DeckKey(echo: "CAPTIONS", pro: .videoKeys, action: { client.send(.key(.c)) }) {
                         KeyIcon("captions.bubble.fill")
                     }
-                    DeckKey(echo: "ESC", action: { client.send(.key(.escape)) }) {
-                        Text("esc").font(.system(size: 17, weight: .semibold, design: .rounded))
-                    }
-                }
-            } bottom: {
-                HStackColumns(spans: [1, 1, 2]) {
                     DeckKey(echo: "PREVIOUS TAB", pro: .videoKeys, action: { client.send(.key(.tab, modifiers: [.control, .shift])) }) {
                         KeyIcon("arrow.left.to.line")
                     }
                     DeckKey(echo: "NEXT TAB", pro: .videoKeys, action: { client.send(.key(.tab, modifiers: .control)) }) {
                         KeyIcon("arrow.right.to.line")
                     }
-                    DeckKey(echo: "PLAY / PAUSE", firesOnPress: true, action: { client.send(.media(.playPause)) }) {
-                        PlayPauseIcon()
+                    DeckKey(echo: "ESC", action: { client.send(.key(.escape)) }) {
+                        Text("esc").font(.system(size: 17, weight: .semibold, design: .rounded))
                     }
                 }
             }
@@ -446,7 +454,7 @@ private struct DeckRows<Top: View, Bottom: View>: View {
     }
 }
 
-/// The media page: back, a wide play key, forward / four keys.
+/// The media page: previous track, a wide play key, next track / four keys.
 private struct DeckGrid<Start: View, Wide: View, End: View, Bottom: View>: View {
     @ViewBuilder var start: Start
     @ViewBuilder var wide: Wide
@@ -466,8 +474,9 @@ private struct DeckGrid<Start: View, Wide: View, End: View, Bottom: View>: View 
     }
 }
 
-/// Lays keys out on a four-column grid; each key spans the given number of columns.
+/// Lays keys out on a grid (four columns unless told otherwise); each key spans the given number of columns.
 private struct HStackColumns: Layout {
+    var columns = 4
     let spans: [Int]
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -476,7 +485,8 @@ private struct HStackColumns: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let gap = KeyMetrics.gap
-        let column = (bounds.width - gap * 3) / 4
+        let count = CGFloat(columns)
+        let column = (bounds.width - gap * (count - 1)) / count
         var x = bounds.minX
         for (index, subview) in subviews.enumerated() {
             let span = CGFloat(index < spans.count ? spans[index] : 1)
