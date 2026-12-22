@@ -18,7 +18,7 @@ struct MacControlConfiguration: ControlConfigurationIntent {
     static var title: LocalizedStringResource { "Mac Control" }
 
     @Parameter(title: "Command", default: .playPause) var command: MacCommand
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     init() {}
 }
@@ -60,7 +60,7 @@ struct MacAppControlConfiguration: ControlConfigurationIntent {
     static var title: LocalizedStringResource { "Mac App" }
 
     @Parameter(title: "App") var app: MacAppEntity?
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     init() {}
 }

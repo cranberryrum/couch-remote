@@ -236,9 +236,9 @@ private struct CommandKey: View {
 
 struct RemoteWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource { "Mac Remote" }
-    static var description: IntentDescription { "Play, pause and change the volume on your Mac." }
+    static var description: IntentDescription { "Play, pause and change the volume on your computer." }
 
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
     @Parameter(title: "Extra Key", description: "The last key on the medium widget.", default: .sleep) var extraKey: MacCommand
 
     init() {}
@@ -391,10 +391,10 @@ struct RemoteWidgetView: View {
 
 struct MacKeyWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource { "Mac Key" }
-    static var description: IntentDescription { "One key for your Mac." }
+    static var description: IntentDescription { "One key for your computer." }
 
     @Parameter(title: "Key", default: .playPause) var command: MacCommand
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     init() {}
 }
@@ -460,13 +460,13 @@ struct MacKeyWidget: Widget {
 
 struct MacAppsWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource { "Mac Apps" }
-    static var description: IntentDescription { "Four apps to bring to the front on your Mac." }
+    static var description: IntentDescription { "Four apps to bring to the front on your computer." }
 
     @Parameter(title: "First App") var app1: MacAppEntity?
     @Parameter(title: "Second App") var app2: MacAppEntity?
     @Parameter(title: "Third App") var app3: MacAppEntity?
     @Parameter(title: "Fourth App") var app4: MacAppEntity?
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     init() {}
 

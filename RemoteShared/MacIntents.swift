@@ -105,12 +105,14 @@ nonisolated struct MacQuery: EntityQuery {
 
 struct RunMacCommandIntent: AppIntent {
     static var title: LocalizedStringResource { "Control Mac" }
+    // App Store Connect rejects uploads whose intent descriptions contain "Mac" (error 90626), so every
+    // IntentDescription and parameter description, here and in RemoteWidgets, avoids the word.
     static var description: IntentDescription {
-        IntentDescription("Plays, pauses or skips what's playing on a paired Mac, changes its volume, or puts it to sleep, locks it or turns its screen off.")
+        IntentDescription("Plays, pauses or skips what's playing on your paired computer, changes its volume, or puts it to sleep, locks it or turns its screen off.")
     }
 
     @Parameter(title: "Command") var command: MacCommand
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     static var parameterSummary: some ParameterSummary {
         Summary("\(\.$command) on \(\.$mac)")
@@ -132,11 +134,11 @@ struct RunMacCommandIntent: AppIntent {
 struct OpenLinkOnMacIntent: AppIntent {
     static var title: LocalizedStringResource { "Open Link on Mac" }
     static var description: IntentDescription {
-        IntentDescription("Opens a web link in the default browser of a paired Mac.")
+        IntentDescription("Opens a web link in the default browser of your paired computer.")
     }
 
     @Parameter(title: "Link") var url: URL
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     static var parameterSummary: some ParameterSummary {
         Summary("Open \(\.$url) on \(\.$mac)")
@@ -155,12 +157,12 @@ struct OpenLinkOnMacIntent: AppIntent {
 struct CopyToMacIntent: AppIntent {
     static var title: LocalizedStringResource { "Copy to Mac" }
     static var description: IntentDescription {
-        IntentDescription("Puts text on the clipboard of a paired Mac, and can paste it there too.")
+        IntentDescription("Puts text on the clipboard of your paired computer, and can paste it there too.")
     }
 
     @Parameter(title: "Text") var text: String
     @Parameter(title: "Paste It", default: false) var paste: Bool
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     static var parameterSummary: some ParameterSummary {
         Summary("Copy \(\.$text) to \(\.$mac)") {
@@ -221,11 +223,11 @@ nonisolated struct MacAppQuery: EntityStringQuery {
 struct OpenAppOnMacIntent: AppIntent {
     static var title: LocalizedStringResource { "Open App on Mac" }
     static var description: IntentDescription {
-        IntentDescription("Brings an app to the front on a paired Mac, opening it if it isn't running.")
+        IntentDescription("Brings an app to the front on your paired computer, opening it if it isn't running.")
     }
 
     @Parameter(title: "App") var app: MacAppEntity
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     static var parameterSummary: some ParameterSummary {
         Summary("Open \(\.$app) on \(\.$mac)")
@@ -248,11 +250,11 @@ struct OpenAppOnMacIntent: AppIntent {
 struct QuitAppOnMacIntent: AppIntent {
     static var title: LocalizedStringResource { "Quit App on Mac" }
     static var description: IntentDescription {
-        IntentDescription("Asks an app on a paired Mac to quit, as ⌘Q would: it can still ask to save.")
+        IntentDescription("Asks an app on your paired computer to quit, as ⌘Q would: it can still ask to save.")
     }
 
     @Parameter(title: "App") var app: MacAppEntity
-    @Parameter(title: "Mac", description: "Leave empty for the Mac used last.") var mac: MacEntity?
+    @Parameter(title: "Mac", description: "Leave empty for the one used last.") var mac: MacEntity?
 
     static var parameterSummary: some ParameterSummary {
         Summary("Quit \(\.$app) on \(\.$mac)")
