@@ -14,7 +14,7 @@ struct PaywallView: View {
     var onDecline: () -> Void = {}
 
     @Environment(ProStore.self) private var store
-    @Environment(\.theme) private var theme
+    @Environment(\.theme) private var baseTheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.presentPro) private var presentPro
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -23,18 +23,31 @@ struct PaywallView: View {
     @State private var restoring = false
     /// Keeps the offer on screen while the paywall slides away after a purchase.
     @State private var justBought = false
-    /// The feature playing on the display: the one you tapped, if you tapped a locked one.
-    @State private var page: Int
-    @State private var held = false
+    /// The feature the live remote is playing: the one you tapped, if you tapped a locked one.
+    @State private var scene: Int
+    @State private var held: Bool
 
     init(context: PaywallContext, onDecline: @escaping () -> Void = {}) {
         self.context = context
         self.onDecline = onDecline
         if case .locked(let feature) = context {
-            _page = State(initialValue: ProFeature.allCases.firstIndex(of: feature) ?? 0)
+            _scene = State(initialValue: ProFeature.demoOrder.firstIndex(of: feature) ?? 0)
+            _held = State(initialValue: true)
         } else {
-            _page = State(initialValue: 0)
+            _scene = State(initialValue: 0)
+            _held = State(initialValue: false)
         }
+    }
+
+    /// While the remote plays Night mode, the whole paywall dims with it.
+    private var playingNight: Bool {
+        ProFeature.demoOrder[scene] == .nightMode && !(store.access.isPaidOrGifted && !justBought)
+    }
+
+    private var theme: Theme {
+        var theme = baseTheme
+        if playingNight { theme.night = true }
+        return theme
     }
 
     var body: some View {
@@ -56,6 +69,10 @@ struct PaywallView: View {
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .topTrailing) { closeButton }
+        .environment(\.theme, theme)
+        // The sheet's status bar keeps the day colours, so it steps away while Night plays.
+        .statusBarHidden(playingNight && !baseTheme.night)
+        .animation(Motion.easeOut(0.45), value: playingNight)
         .task {
             try? await Task.sleep(for: .milliseconds(60))
             shown = true
@@ -98,14 +115,24 @@ struct PaywallView: View {
 
     private var offer: some View {
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(alignment: .leading, spacing: 14) {
                 header
                     .reveal(shown, order: 0, reduceMotion: reduceMotion)
-                features
+                ProLiveRemote(scene: $scene, held: $held)
                     .reveal(shown, order: 1, reduceMotion: reduceMotion)
+                VStack(alignment: .leading, spacing: 12) {
+                    ProFeatureChips(scene: $scene, held: $held)
+                    (Text("Always free: ").fontWeight(.semibold).foregroundStyle(theme.foreground)
+                     + Text(ProFeature.freeSummary.prefix(1).lowercased() + ProFeature.freeSummary.dropFirst()))
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 2)
+                }
+                .reveal(shown, order: 2, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 56)
+            .padding(.top, 14)
             .padding(.bottom, 16)
             .readableColumn()
         }
@@ -113,75 +140,45 @@ struct PaywallView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
+    /// The brand line and a two-line headline: the deal, in four words where it can be.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            // The display on its tray, with no label: the headline below says where you stand.
-            ProShowcase(page: $page, held: $held)
-                .padding(6)
-                .background(theme.line.opacity(theme.night ? 1 : 0.45),
-                            in: RoundedRectangle(cornerRadius: Radius.card + 6, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(headline)
-                    .font(.title2.bold())
-                    .foregroundStyle(theme.foreground)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subheadline {
-                    Text(subheadline)
-                        .font(.subheadline)
-                        .foregroundStyle(theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ProHeroIcon(size: 22)
+                Text("COUCH REMOTE PRO")
+                    .font(Faces.label(11))
+                    .tracking(1.6)
+                    .foregroundStyle(theme.secondary)
             }
-            .padding(.horizontal, 4)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(headline.0).foregroundStyle(theme.foreground)
+                Text(headline.1).foregroundStyle(theme.secondary)
+            }
+            .font(.system(size: 31, weight: .bold))
+            .tracking(-0.6)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
+        .padding(.horizontal, 2)
+        .padding(.trailing, 44) // clear of the close button
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var headline: String {
+    private var headline: (String, String) {
         switch context {
-        case .trialEnded: return "Your trial has ended"
-        case .locked(let feature): return feature.lockedHeadline
-        case .browse:
-            switch store.access {
-            case .trialNotStarted: return "7 days free, then pay once"
-            case .trial: return "Keep everything after the trial"
-            default: return "Get the whole remote"
-            }
+        case .trialEnded: ("Your trial ended.", "Keep it all, pay once.")
+        default: ("Every feature.", "Pay once.")
         }
     }
 
-    /// One short line under the headline: where you stand, or what the deal is.
-    private var subheadline: String? {
+    /// The deal under the button, in one line.
+    private var terms: String {
+        let price = store.price(selected) ?? "one price"
         switch store.access {
-        case .trialNotStarted: return "Starts when you first connect. No payment needed."
-        case .trial(let end): return "Your trial ends \(end.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))."
-        default:
-            return context == .trialEnded
-                ? "Keep Pro for good, or carry on with the free remote."
-                : "Pay once. No subscription, no account."
-        }
-    }
-
-    /// What Pro adds, as a plain list: the display above plays each one by itself.
-    private var features: some View {
-        VStack(spacing: 14) {
-            Shelf("What Pro adds") {
-                Card {
-                    ForEach(Array(ProFeature.allCases.enumerated()), id: \.element.id) { index, feature in
-                        if index > 0 { RowDivider() }
-                        ProFeatureRow(feature: feature)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                    }
-                }
-            }
-            (Text("Always free: ").fontWeight(.semibold).foregroundStyle(theme.foreground)
-             + Text(ProFeature.freeSummary.prefix(1).lowercased() + ProFeature.freeSummary.dropFirst()))
-                .font(.footnote)
-                .foregroundStyle(theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 4)
+        case .trialNotStarted: return "7 days free from your first connect. Then \(price) once."
+        case .trial(let end): return "Free until \(end.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))). Then \(price) once."
+        default: return "\(price) once. No subscription, no account."
         }
     }
 
@@ -216,6 +213,12 @@ struct PaywallView: View {
             }
             .buttonStyle(ProButtonStyle(tray: false))
             .disabled(store.price(selected) == nil || store.purchaseInFlight != nil)
+
+            Text(terms)
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(theme.secondary)
+                .multilineTextAlignment(.center)
 
             if store.productsFailed {
                 Button("Couldn't reach the App Store. Try again") {
