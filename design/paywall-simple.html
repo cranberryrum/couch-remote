@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Couch Remote · simple paywalls</title>
+<style>
+  :root{
+    --bg:#ECECEA; --surface:#E4E4E1; --card:#F4F4F1; --line:#C6C6C1; --rule:rgba(26,26,26,.1);
+    --fg:#1A1A1A; --dim:#7A7A76; --good:#2FA35A; --accent:#E23B2E;
+    --btnA:#EF4A3D; --btnB:#D63327; --btnText:#fff; --page:#D9D9D5;
+  }
+  .night{
+    --bg:#161617; --surface:#212123; --card:#262628; --line:#0B0B0C; --rule:rgba(255,255,255,.06);
+    --fg:#D08A3B; --dim:#7C5C36; --good:#C98535; --accent:#D08A3B;
+    --btnA:#D9934A; --btnB:#B8742C; --btnText:#161617; --page:#0E0E0F;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:var(--page);color:var(--fg)}
+  header.top{max-width:1240px;margin:0 auto;padding:28px 24px 8px;display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+  header.top h1{font-size:22px;letter-spacing:-.01em}
+  header.top p{color:var(--dim);max-width:640px;margin-top:4px}
+  .seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px}
+  .seg button{font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--dim);padding:6px 12px;border-radius:7px;cursor:pointer}
+  .seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  .grid{max-width:1240px;margin:0 auto;padding:16px 24px 56px;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px}
+  .col h2{font-size:15px}
+  .col .why{color:var(--dim);font-size:13px;margin:4px 0 14px;min-height:36px}
+  .tag{display:inline-block;font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;background:var(--good);color:#fff;padding:4px 6px;border-radius:5px;vertical-align:2px;margin-left:6px}
+
+  .phone{width:360px;height:760px;margin:0 auto;border-radius:48px;background:#0a0a0a;padding:10px;box-shadow:0 30px 60px -20px rgba(0,0,0,.35)}
+  .screen{position:relative;width:100%;height:100%;border-radius:39px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+  .island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:104px;height:30px;border-radius:20px;background:#000;z-index:5}
+  .close{position:absolute;top:50px;right:16px;width:30px;height:30px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--dim);font-size:13px;font-weight:700;z-index:4}
+  .body{flex:1;padding:58px 20px 0;display:flex;flex-direction:column;overflow:hidden}
+
+  .eyebrow{font:600 11px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.14em;color:var(--dim)}
+  h3{font-size:28px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin-top:8px}
+  .sub{color:var(--dim);font-size:15px;margin-top:6px}
+
+  /* feature grid */
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+  .tile{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:11px 8px 10px;text-align:center}
+  .tile i{display:block;font-style:normal;font-size:19px;line-height:1;height:22px}
+  .tile span{display:block;font-size:12px;font-weight:600;line-height:1.2;margin-top:7px}
+
+  /* check list */
+  .list{margin-top:16px;columns:2;column-gap:14px}
+  .list li{list-style:none;break-inside:avoid;font-size:14.5px;font-weight:500;padding:7px 0 7px 24px;position:relative}
+  .list li::before{content:"✓";position:absolute;left:0;top:7px;color:var(--good);font-weight:800}
+
+  /* price */
+  .price{display:flex;align-items:baseline;gap:8px}
+  .price b{font:700 40px/1 -apple-system,system-ui;letter-spacing:-.02em}
+  .price span{font-size:15px;color:var(--dim)}
+  .facts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .facts span{font-size:12.5px;font-weight:600;background:var(--card);border:1px solid var(--rule);border-radius:20px;padding:5px 10px}
+
+  /* columns */
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+  .side{border-radius:16px;padding:14px 12px;background:var(--card);border:1px solid var(--rule)}
+  .side.pro{border:1.5px solid var(--accent)}
+  .side h4{font-size:13px;color:var(--dim);font-weight:600}
+  .side .amt{font:700 22px/1 -apple-system,system-ui;margin:4px 0 10px}
+  .side ul{list-style:none;font-size:13px;line-height:1.25}
+  .side li{padding:4px 0}
+  .side.free li{color:var(--dim)}
+  .side .plus{font-weight:700;color:var(--accent);font-size:12px;margin:2px 0 4px}
+
+  .foot{padding:14px 20px 26px}
+  .btn{display:block;width:100%;border:0;border-radius:16px;padding:17px;font:600 17px/1 -apple-system,system-ui,sans-serif;color:var(--btnText);background:linear-gradient(180deg,var(--btnA),var(--btnB));box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 6px 14px -6px var(--btnB);cursor:pointer;transition:transform .12s cubic-bezier(.23,1,.32,1)}
+  .btn:active{transform:scale(.97)}
+  .fine{text-align:center;font-size:13px;color:var(--dim);margin-top:10px}
+  .fine b{color:var(--fg)}
+  .links{display:flex;justify-content:center;gap:14px;font-size:12.5px;color:var(--dim);margin-top:8px}
+
+  .rules{max-width:1240px;margin:0 auto;padding:0 24px 56px;color:var(--dim);font-size:13px}
+  .rules b{color:var(--fg)}
+  .rules li{margin:4px 0 0 18px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Couch Remote · simple paywalls</h1>
+    <p>Each screen answers two questions and nothing else: <b style="color:var(--fg)">what do I get?</b> and <b style="color:var(--fg)">what do I pay?</b> No receipts, no timelines, no descriptions to read.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button aria-pressed="true" data-theme="day">Day</button>
+    <button aria-pressed="false" data-theme="night">Night</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- H -->
+  <section class="col">
+    <h2>H · Everything you get, in tiles <span class="tag">MY PICK</span></h2>
+    <p class="why">Every Pro feature is on screen at once, two words each. The price sits in one line under the headline.</p>
+    <div class="phone"><div class="screen">
+      <div class="island"></div><div class="close">✕</div>
+      <div class="body">
+        <div class="eyebrow">COUCH REMOTE PRO</div>
+        <h3>Every feature.<br>Pay once.</h3>
+        <p class="sub">$9.99, one time. No subscription.</p>
+        <div class="tiles">
+          <div class="tile"><i>☾</i><span>Sleep timer</span></div>
+          <div class="tile"><i>◑</i><span>Night mode</span></div>
+          <div class="tile"><i>▦</i><span>Open apps</span></div>
+          <div class="tile"><i>⏻</i><span>Sleep, lock, power</span></div>
+          <div class="tile"><i>🎧</i><span>Sound output</span></div>
+          <div class="tile"><i>☀︎</i><span>Brightness, zoom</span></div>
+          <div class="tile"><i>CC</i><span>Captions, tabs</span></div>
+          <div class="tile"><i>◳</i><span>Widgets</span></div>
+          <div class="tile"><i>◎</i><span>Siri, Shortcuts</span></div>
+          <div class="tile"><i>⇪</i><span>Send to Mac</span></div>
+          <div class="tile"><i>⌖</i><span>Air Mouse</span></div>
+          <div class="tile"><i>⌘</i><span>All your Macs</span></div>
+        </div>
+        <p class="fine" style="margin-top:12px">+ a bigger pointer, and everything we add later</p>
+      </div>
+      <div class="foot">
+        <button class="btn">Try free for 7 days</button>
+        <p class="fine">Then <b>$9.99 once</b>. Or keep using the free remote.</p>
+        <div class="links"><span>Restore</span><span>Terms</span><span>Privacy</span></div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- I -->
+  <section class="col">
+    <h2>I · Price first, then a checklist</h2>
+    <p class="why">The price is the biggest thing on the screen, so there's no surprise. Below it, a plain checklist of what it buys.</p>
+    <div class="phone"><div class="screen">
+      <div class="island"></div><div class="close">✕</div>
+      <div class="body">
+        <div class="eyebrow">COUCH REMOTE PRO</div>
+        <div class="price" style="margin-top:14px"><b>$9.99</b><span>once</span></div>
+        <div class="facts"><span>No subscription</span><span>Yours forever</span><span>7 days free</span></div>
+        <p class="eyebrow" style="margin-top:24px">YOU GET</p>
+        <ul class="list">
+          <li>Sleep timer</li><li>Night mode</li><li>Open apps</li><li>Power controls</li>
+          <li>Sound output</li><li>Brightness</li><li>Captions</li><li>Widgets</li>
+          <li>Siri</li><li>Send to Mac</li><li>Air Mouse</li><li>All your Macs</li>
+          <li>Bigger pointer</li><li>Future features</li>
+        </ul>
+      </div>
+      <div class="foot">
+        <button class="btn">Try free for 7 days</button>
+        <p class="fine">Nothing is charged until you choose to buy.</p>
+        <div class="links"><span>Restore</span><span>Terms</span><span>Privacy</span></div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- J -->
+  <section class="col">
+    <h2>J · Free or Pro, side by side</h2>
+    <p class="why">Two boxes: what you have now, and what $9.99 adds. Shows the difference without a table.</p>
+    <div class="phone"><div class="screen">
+      <div class="island"></div><div class="close">✕</div>
+      <div class="body">
+        <h3 style="margin-top:6px">Free or Pro</h3>
+        <p class="sub">Keep the free remote, or get everything for $9.99 once.</p>
+        <div class="two">
+          <div class="side free">
+            <h4>Free</h4><div class="amt">$0</div>
+            <ul><li>Trackpad</li><li>Keyboard</li><li>Play, pause</li><li>Volume</li><li>One Mac</li></ul>
+          </div>
+          <div class="side pro">
+            <h4>Pro</h4><div class="amt">$9.99 <span style="font-size:13px;font-weight:600;color:var(--dim)">once</span></div>
+            <p class="plus">EVERYTHING IN FREE, PLUS</p>
+            <ul><li>Sleep timer</li><li>Night mode</li><li>Open apps</li><li>Power controls</li><li>Sound output</li><li>Widgets, Siri</li><li>Air Mouse</li><li>All your Macs</li><li>+ 5 more</li></ul>
+          </div>
+        </div>
+      </div>
+      <div class="foot">
+        <button class="btn">Try Pro free for 7 days</button>
+        <p class="fine">No subscription. Nothing to cancel.</p>
+        <div class="links"><span>Restore</span><span>Terms</span><span>Privacy</span></div>
+      </div>
+    </div></div>
+  </section>
+</main>
+
+<section class="rules">
+  <p><b>The rules these follow</b></p>
+  <ul>
+    <li>One headline, one price, one button. The price appears in one place only, in plain words: “$9.99, one time”.</li>
+    <li>Every feature fits on one screen without scrolling. Two words each, no descriptions.</li>
+    <li>No receipts, dates, timelines, badges or switches.</li>
+    <li>Once the trial has ended, the button changes to “Get Pro · $9.99” and the small line to “Or keep using the free remote.” Nothing else on the screen changes.</li>
+  </ul>
+</section>
+
+<script>
+  document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    document.body.classList.toggle('night',b.dataset.theme==='night');
+  }));
+</script>
+</body>
+</html>

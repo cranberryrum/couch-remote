@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Couch Remote · paywall layouts</title>
+<style>
+  /* ---------- Couch Remote tokens (from Theme.swift) ---------- */
+  .day, :root{
+    --bg:#ECECEA; --surface:#E4E4E1; --card:#F4F4F1; --tray:#DCDCD8; --line:#C6C6C1; --rule:rgba(26,26,26,.1);
+    --fg:#1A1A1A; --dim:#7A7A76; --good:#2FA35A; --accent:#E23B2E;
+    --keyTop:#F4F4F1; --keyBottom:#E2E2DE; --keyDown:#DDDDD8; --keyIcon:#1A1A1A; --keyEdge:rgba(0,0,0,.10);
+    --glass:#1B1B1D; --glassText:#E9E9E5; --glassDim:#86868A; --trace:#E23B2E;
+    --btnA:#EF4A3D; --btnB:#D63327; --btnText:#fff;
+  }
+  .night{
+    --bg:#161617; --surface:#212123; --card:#262628; --tray:#0B0B0C; --line:#0B0B0C; --rule:rgba(255,255,255,.06);
+    --fg:#D08A3B; --dim:#7C5C36; --good:#C98535; --accent:#D08A3B;
+    --keyTop:#29292B; --keyBottom:#1F1F21; --keyDown:#1C1C1E; --keyIcon:#D08A3B; --keyEdge:rgba(0,0,0,.5);
+    --glass:#0C0C0D; --glassText:#D08A3B; --glassDim:#6C5537; --trace:#D08A3B;
+    --btnA:#D9934A; --btnB:#B8742C; --btnText:#161617;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;background:#D6D6D2;color:#1A1A1A;-webkit-font-smoothing:antialiased}
+  body.pagenight{background:#0E0E0F;color:#D08A3B}
+  .mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+
+  /* ---------- page ---------- */
+  header.top{max-width:1220px;margin:0 auto;padding:30px 24px 6px;display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+  header.top h1{font-size:22px;letter-spacing:-.01em}
+  header.top p{opacity:.6;max-width:640px;margin-top:4px}
+  .seg-page{display:inline-flex;background:rgba(0,0,0,.06);border-radius:10px;padding:3px}
+  .seg-page button{font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:inherit;opacity:.55;padding:6px 12px;border-radius:7px;cursor:pointer}
+  .seg-page button[aria-pressed=true]{background:#fff;opacity:1;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  .pagenight .seg-page{background:rgba(255,255,255,.06)} .pagenight .seg-page button[aria-pressed=true]{background:#262628}
+  .grid{max-width:1220px;margin:0 auto;padding:18px 24px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(372px,1fr));gap:26px}
+  .col h2{font-size:15px;display:flex;align-items:center;gap:8px}
+  .col .why{opacity:.62;font-size:13px;margin:4px 0 16px;min-height:52px}
+  .pick{font:700 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;background:#2FA35A;color:#fff;padding:4px 6px;border-radius:5px}
+  .num{font:700 11px/1 ui-monospace,Menlo,monospace;opacity:.45}
+
+  /* ---------- phone ---------- */
+  .phone{width:372px;height:790px;margin:0 auto;border-radius:54px;background:#0b0b0b;padding:11px;box-shadow:0 0 0 1.5px #2a2a2a inset,0 36px 70px -26px rgba(0,0,0,.45)}
+  .screen{position:relative;width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;transition:background-color .5s ease,color .5s ease}
+  .status{position:absolute;top:0;left:0;right:0;height:50px;display:flex;justify-content:space-between;align-items:center;padding:4px 30px 0 34px;font:600 15px -apple-system,system-ui;z-index:6;color:var(--fg)}
+  .status .r{display:flex;gap:5px;align-items:center}
+  .island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:112px;height:32px;border-radius:20px;background:#000;z-index:7}
+  .homebar{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:128px;height:5px;border-radius:3px;background:var(--fg);opacity:.85;z-index:7}
+  .x{position:absolute;top:58px;right:16px;width:30px;height:30px;border-radius:50%;background:linear-gradient(var(--keyTop),var(--keyBottom));box-shadow:0 0 0 1px var(--keyEdge),0 2px 6px rgba(0,0,0,.08);display:grid;place-items:center;color:var(--dim);z-index:5}
+  .x svg{width:11px;height:11px}
+  .content{flex:1;padding:62px 18px 0;display:flex;flex-direction:column;min-height:0}
+  .eyebrow{font:600 10.5px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.16em;color:var(--dim);display:flex;align-items:center;gap:7px}
+  .eyebrow img{width:18px;height:18px;border-radius:5px}
+  .h{font-size:29px;line-height:1.06;font-weight:700;letter-spacing:-.025em;margin-top:9px}
+  .h em{font-style:normal;color:var(--dim)}
+
+  /* footer: one button, one line */
+  .foot{padding:12px 18px 30px;position:relative}
+  .btn{display:block;width:100%;border:0;border-radius:18px;height:56px;font:600 17px/1 -apple-system,system-ui,sans-serif;color:var(--btnText);background:linear-gradient(180deg,var(--btnA),var(--btnB));box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 -1px 0 rgba(0,0,0,.12) inset,0 8px 18px -8px var(--btnB);cursor:pointer;transition:transform .12s cubic-bezier(.23,1,.32,1)}
+  .btn:active{transform:scale(.97)}
+  .terms{text-align:center;font-size:13px;color:var(--dim);margin-top:10px}
+  .terms b{color:var(--fg);font-weight:600}
+  .links{display:flex;justify-content:center;gap:16px;font-size:12px;color:var(--dim);margin-top:7px;opacity:.85}
+
+  /* ---------- the remote, as in the app ---------- */
+  .remote{display:flex;flex-direction:column;gap:7px}
+  .glassbox{position:relative;height:132px;border-radius:20px;background:var(--glass);overflow:hidden;color:var(--glassText);
+    background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1.2px);background-size:3px 3px;transition:background-color .5s ease}
+  .glassbox::after{content:"";position:absolute;inset:0;border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 1px rgba(255,255,255,.04);pointer-events:none}
+  .gtop{position:absolute;top:11px;left:13px;right:13px;display:flex;justify-content:space-between;font:500 9.5px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.1em;color:var(--glassText);opacity:.92}
+  .gtop .ms{color:var(--glassDim)}
+  .air{position:absolute;right:10px;bottom:9px;font:500 8.5px/1 ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--glassDim);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px 7px;display:flex;gap:5px;align-items:center}
+  .air i{width:5px;height:5px;border-radius:50%;background:var(--glassDim)}
+  .air.on i{background:#E23B2E;box-shadow:0 0 6px #E23B2E}
+  .gscene{position:absolute;inset:26px 12px 22px;display:grid;place-items:center;text-align:center;opacity:0;transform:translateY(5px);transition:opacity .35s cubic-bezier(.23,1,.32,1),transform .35s cubic-bezier(.23,1,.32,1)}
+  .gscene.on{opacity:1;transform:none}
+  .gm{font:600 9px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.16em;color:var(--glassDim)}
+  .gbig{font:600 30px/1 ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.02em;margin:7px 0 6px;color:var(--glassText);font-variant-numeric:tabular-nums}
+
+  .strip{position:relative;height:25px;border-radius:9px;background:var(--glass);overflow:hidden;transition:background-color .5s ease}
+  .strip::before{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,transparent 1px 7px);opacity:.6}
+  .strip::after{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:var(--trace);border-bottom:0}
+  .strip .mk{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:0;height:0;border:4px solid transparent;border-bottom-color:var(--trace);border-top:0}
+  .labels{position:absolute;inset:0;font:600 9.5px/25px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.16em;transition:transform .45s cubic-bezier(.23,1,.32,1)}
+  .labels span{position:absolute;top:-2px;transform:translateX(-50%);color:var(--glassDim);opacity:.55;transition:color .3s ease,opacity .3s ease;white-space:nowrap}
+  .labels span.cur{color:var(--glassText);opacity:1}
+
+  .deck{padding:6px;border-radius:20px;background:var(--tray);box-shadow:inset 0 1px 2px rgba(0,0,0,.06);transition:background-color .5s ease}
+  .keys{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,48px);gap:6px}
+  .key{border-radius:13px;background:linear-gradient(180deg,var(--keyTop),var(--keyBottom));box-shadow:0 0 0 .5px var(--keyEdge),0 1px 0 rgba(255,255,255,.7) inset,0 1.5px 2px rgba(0,0,0,.10);display:grid;place-items:center;color:var(--keyIcon);transition:transform .14s cubic-bezier(.23,1,.32,1),filter .14s ease;font:600 13px -apple-system,system-ui}
+  .night .key{box-shadow:0 0 0 .5px var(--keyEdge),0 1px 0 rgba(255,255,255,.05) inset,0 1.5px 2px rgba(0,0,0,.4)}
+  .key svg{width:19px;height:19px}
+  .key.down{transform:scale(.93);filter:brightness(.94)}
+  .key .red{color:#E23B2E}
+  .night .key .red{color:#D08A3B}
+  .key.slide{justify-content:start;display:flex;gap:9px;padding-left:12px;font:500 8.5px ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--dim)}
+  .key.slide svg{color:var(--keyIcon)}
+  .app{width:27px;height:27px;border-radius:7px;display:grid;place-items:center;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .app svg{width:15px;height:15px}
+  .keys.swap{animation:swap .35s cubic-bezier(.23,1,.32,1)}
+  @keyframes swap{from{opacity:.0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+
+  .h{font-size:26px;line-height:1.08;margin-top:0}
+  .content{padding-top:64px;overflow-y:auto;scrollbar-width:none}
+  .content::-webkit-scrollbar{display:none}
+  .glassbox{height:150px}
+  .track{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;cursor:grab;touch-action:pan-x;overscroll-behavior-x:contain}
+  .track::-webkit-scrollbar{display:none}
+  .track.dragging{scroll-snap-type:none;cursor:grabbing}
+  .slide{flex:0 0 100%;scroll-snap-align:center;display:grid;place-items:center;padding:26px 12px 20px;text-align:center;user-select:none}
+  .gtop,.air{pointer-events:none;z-index:2}
+  .keys{grid-template-rows:repeat(2,46px)}
+
+  /* caption under the remote */
+  .cap{margin-top:16px;padding:0 2px}
+  .cap h3{font-size:18px;letter-spacing:-.01em}
+  .cap p{font-size:13.5px;color:var(--dim);margin-top:2px;min-height:36px;line-height:1.32}
+  .cap.fade h3,.cap.fade p{animation:capin .32s cubic-bezier(.23,1,.32,1)}
+  @keyframes capin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .nav{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+  .nav .ct{font:600 11px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.08em;color:var(--dim)}
+  .nav .arr{display:flex;gap:8px}
+  .nav button{width:36px;height:36px;border-radius:50%;border:0;cursor:pointer;color:var(--keyIcon);background:linear-gradient(var(--keyTop),var(--keyBottom));box-shadow:0 0 0 .5px var(--keyEdge),0 1px 0 rgba(255,255,255,.7) inset,0 1.5px 2px rgba(0,0,0,.1);display:grid;place-items:center}
+  .nav button svg{width:15px;height:15px}
+  .nav button:active{transform:scale(.93)}
+  .hint{font:600 9px ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--glassDim);position:absolute;bottom:10px;left:13px;pointer-events:none;z-index:2;transition:opacity .4s ease}
+  .hint.gone{opacity:0}
+
+  /* B: feature tape */
+  .ftape{position:relative;height:30px;border-radius:9px;background:var(--glass);overflow:hidden;transition:background-color .5s ease}
+  .ftape .rail2{display:flex;align-items:center;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 50%;cursor:grab;
+    -webkit-mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent)}
+  .ftape .rail2::-webkit-scrollbar{display:none}
+  .ftape span{flex:none;scroll-snap-align:center;padding:0 13px;font:600 9.5px/30px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:.14em;color:var(--glassDim);opacity:.6;white-space:nowrap;cursor:pointer;user-select:none;transition:color .2s ease,opacity .2s ease}
+  .ftape span.cur{color:var(--glassText);opacity:1}
+  .ftape::before{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,transparent 1px 7px);opacity:.5;pointer-events:none}
+  .ftape::after{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:var(--trace);border-bottom:0;pointer-events:none}
+  .ftape .mk{position:absolute;bottom:0;left:50%;transform:translateX(-50%);border:4px solid transparent;border-bottom-color:var(--trace);border-top:0;pointer-events:none}
+
+  /* C: groups + free row */
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border-radius:12px;padding:3px;margin:16px 0 10px;box-shadow:inset 0 0 0 .5px var(--rule);position:relative}
+  .seg button{position:relative;z-index:1;border:0;background:none;font:600 13px -apple-system,system-ui;color:var(--dim);padding:8px 0;border-radius:9px;cursor:pointer;transition:color .2s ease}
+  .seg button.on{color:var(--fg)}
+  .seg .th{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);border-radius:9px;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.1),0 0 0 .5px var(--rule);transition:transform .35s cubic-bezier(.23,1,.32,1)}
+  .free{margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--card);box-shadow:0 0 0 .5px var(--rule);display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--dim)}
+  .free b{color:var(--fg);display:block;font-size:13.5px;margin-bottom:1px}
+  .free svg{width:16px;height:16px;flex:none;color:var(--good);margin-top:1px}
+
+  /* small glass scenes for the extra features */
+  .gicon{width:34px;height:34px;margin:0 auto 9px;color:var(--glassText)}
+  .gicon svg{width:34px;height:34px}
+  .bigptr{width:46px;height:46px;margin:0 auto;color:#fff;animation:grow 2.4s cubic-bezier(.23,1,.32,1) infinite}
+  .night .bigptr{color:#D08A3B}
+  @keyframes grow{0%,100%{transform:scale(.6)}40%,70%{transform:scale(1.15)}}
+  .wid{display:grid;grid-template-columns:repeat(2,40px);gap:5px;justify-content:center;margin-bottom:9px}
+  .wid i{height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;color:var(--glassText)}
+  .wid i svg{width:13px;height:13px}
+  .quote{font:600 15px -apple-system,system-ui;color:var(--glassText);margin-top:8px}
+  .verdict{max-width:1220px;margin:0 auto;padding:6px 24px 60px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;font-size:13.5px}
+  .verdict div{opacity:.78}
+  .verdict h3{font-size:14px;margin-bottom:4px;opacity:1}
+  @media (prefers-reduced-motion:reduce){.cursor,.bigptr{animation:none}.keys.swap,.cap.fade h3,.cap.fade p{animation:none}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <h1>Couch Remote Pro · three layouts</h1>
+    <p>In all three you can swipe the remote's screen from one feature to the next (drag it with the mouse here). It also moves on by itself until you touch it. What changes is how the page is organised around it.</p>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="col">
+    <h2><span class="num">A</span> Swipe the remote <span class="pick">MY PICK</span></h2>
+    <p class="why">The fewest parts. The screen is a carousel: swipe it, or use the arrows. One caption says what you're looking at and where you are, "3 of 14".</p>
+    <div class="phone"><div class="screen day" id="pa"></div></div>
+  </section>
+  <section class="col">
+    <h2><span class="num">B</span> Scrub the feature tape</h2>
+    <p class="why">The remote's own tape, but it lists the Pro features instead of the key pages. Scrub it like you would in the app, or swipe the screen; the two stay in step.</p>
+    <div class="phone"><div class="screen day" id="pb"></div></div>
+  </section>
+  <section class="col">
+    <h2><span class="num">C</span> Grouped, with what's free</h2>
+    <p class="why">Features sorted by what you'd use them for: Watch, Control, Anywhere. A card under the remote says what stays free, so the line between free and Pro is clear.</p>
+    <div class="phone"><div class="screen day" id="pc"></div></div>
+  </section>
+</main>
+
+<section class="verdict">
+  <div><h3>Why A</h3>It answers the two questions a paywall has to answer, "what do I get?" and "what does it cost?", with the least on screen: the remote shows the feature, one caption names it, one line gives the price. Swiping is the gesture people already try on a picture like this.</div>
+  <div><h3>When B is better</h3>It shows every feature name at once in one strip, and it reuses a control people already know from the remote. But scrubbing small mono labels is fiddly, and the tape takes the place of the key pages' own tape, which could confuse.</div>
+  <div><h3>When C is better</h3>Best after the trial ends, when "what stays free" matters most. The groups help skimming, but they're one more thing to read, and three tabs plus a swipe is two ways to do one thing.</div>
+</section>
+
+<script>
+/* ---------- icons (24×24, drawn to match SF Symbols weight) ---------- */
+const S = (d, fill) => `<svg viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  rew: S('<path d="M11.5 6.5v11L4 12z M20 6.5v11L12.5 12z"/>', 1),
+  fwd: S('<path d="M12.5 6.5v11L20 12z M4 6.5v11L11.5 12z"/>', 1),
+  playpause: `<span style="display:flex;gap:4px;align-items:center"><svg viewBox="0 0 24 24" width="19" height="19" class="red"><path d="M6 4.5v15L19 12z" fill="currentColor"/></svg><svg viewBox="0 0 24 24" width="19" height="19"><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z" fill="currentColor"/></svg></span>`,
+  voldown: S('<path d="M3.5 9.5h3.5l5-4v13l-5-4H3.5z" fill="currentColor" stroke="none"/><path d="M15.5 10a3 3 0 0 1 0 4"/>'),
+  volup: S('<path d="M3 9.5h3.5l5-4v13l-5-4H3z" fill="currentColor" stroke="none"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10"/>'),
+  mute: S('<path d="M3 9.5h3.5l5-4v13l-5-4H3z" fill="currentColor" stroke="none"/><path d="M15 9.5l5 5M20 9.5l-5 5"/>'),
+  kbd: S('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/>'),
+  full: S('<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>'),
+  cc: S('<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="currentColor" stroke="none"/><path d="M7 10h4M13 10h4M7 13.2h7" stroke="var(--keyTop)"/>'),
+  tabprev: S('<path d="M4 5v14M20 12H9M13 8l-4 4 4 4"/>'),
+  tabnext: S('<path d="M20 5v14M4 12h11M11 8l4 4-4 4"/>'),
+  sunS: S('<circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 5.5v1M12 17.5v1M5.5 12h1M17.5 12h1M7.4 7.4l.7.7M15.9 15.9l.7.7M7.4 16.6l.7-.7M15.9 8.1l.7-.7"/>'),
+  sunL: S('<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>'),
+  zoomout: S('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20.5 20.5M7.5 10.5h6"/>'),
+  zoomin: S('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20.5 20.5M7.5 10.5h6M10.5 7.5v6"/>'),
+  timer: S('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2.5h4"/>'),
+  moon: S('<path d="M20 14.6A8.2 8.2 0 1 1 9.4 4a6.5 6.5 0 0 0 10.6 10.6z" fill="currentColor" stroke="none"/>'),
+  sleep: S('<path d="M17 15.5A6.6 6.6 0 1 1 8.5 7a5.2 5.2 0 0 0 8.5 8.5z" fill="currentColor" stroke="none"/><path d="M15 3.5h4l-4 4h4" stroke-width="1.7"/>'),
+  display: S('<rect x="3" y="4.5" width="18" height="12" rx="1.8" fill="currentColor" stroke="none"/><path d="M9 20.5h6M12 16.5v4"/>'),
+  lock: S('<rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" stroke="none"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/>'),
+  restart: S('<path d="M19.5 12.5a7.5 7.5 0 1 1-2.2-5.8M19.5 3.5v4.5H15"/>'),
+  power: S('<path d="M12 3v8.5M7 6.2a7.5 7.5 0 1 0 10 0"/>'),
+  x: S('<path d="M6 6l12 12M18 6 6 18" stroke-width="2.6"/>'),
+  lockS: S('<rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" stroke="none"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" stroke-width="2.4"/>'),
+  laptop: S('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>'),
+  mini: S('<rect x="4" y="9" width="16" height="7" rx="2"/><path d="M8 19h8"/>'),
+  imac: S('<rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M10 20.5h4M12 16.5v4"/>'),
+  head: S('<path d="M4 16v-3.5a8 8 0 0 1 16 0V16"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6" fill="currentColor"/>'),
+  tv: S('<rect x="2.5" y="5" width="19" height="12.5" rx="2"/><path d="M8 20.5h8"/>'),
+  speaker: S('<rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14.5" r="3"/><path d="M12 7.5h.01"/>'),
+  check: S('<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="2.6"/>'),
+  cursor: `<svg viewBox="0 0 24 24"><path d="M5 3l14 9.5-6.2 1.2 3.7 6.6-2.6 1.4-3.7-6.6L5 19z" fill="currentColor" stroke="#000" stroke-opacity=".4" stroke-width="1"/></svg>`,
+  widget: S('<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/>'),
+  siri: S('<path d="M3 12h1.5M6.5 8v8M10 5v14M13.5 9v6M17 7v10M20.5 11v2"/>'),
+  share: S('<path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>'),
+  air: S('<path d="M12 21a9 9 0 0 1-9-9M21 12a9 9 0 0 0-9-9" stroke-dasharray="2 3"/><path d="M9 8l8 4-3.5 1L12 17z" fill="currentColor" stroke="none"/>'),
+  ptr: S('<path d="M6 3l13 9-6 1.2L16 20l-2.6 1.3-3-6.8L6 18z" fill="currentColor" stroke="none"/>'),
+  spark: S('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor" stroke="none"/><path d="M19 15.5v4M17 17.5h4"/>'),
+  sliders: S('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+  wifi: `<svg width="17" height="12" viewBox="0 0 17 12"><path d="M8.5 2.3c2.4 0 4.6.9 6.2 2.5l1.1-1.1A10.3 10.3 0 0 0 8.5.8 10.3 10.3 0 0 0 1.2 3.7l1.1 1.1A8.8 8.8 0 0 1 8.5 2.3zm0 3.2c1.5 0 2.9.6 4 1.6l1.1-1.1a7.2 7.2 0 0 0-10.2 0l1.1 1.1a5.7 5.7 0 0 1 4-1.6zm0 3.2c.7 0 1.3.3 1.8.7L8.5 11.2 6.7 9.4c.5-.4 1.1-.7 1.8-.7z" fill="currentColor"/></svg>`,
+};
+const APPS = {
+  music: ['linear-gradient(180deg,#fd5b6f,#f2304a)', S('<path d="M9 17.5V6l10-2v11.5" /><circle cx="6.5" cy="17.5" r="2.5" fill="currentColor"/><circle cx="16.5" cy="15.5" r="2.5" fill="currentColor"/>')],
+  tv: ['#111', S('<path d="M8 6.5v11l9-5.5z" fill="currentColor" stroke="none"/>')],
+  web: ['linear-gradient(180deg,#3fb3ff,#1f6dff)', S('<circle cx="12" cy="12" r="8"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor" stroke="none"/>')],
+  notes: ['linear-gradient(180deg,#ffd54a,#f7b500)', S('<path d="M7 8h10M7 12h10M7 16h6"/>')],
+  photos: ['#fff', `<svg viewBox="0 0 24 24">${[0,45,90,135,180,225,270,315].map((r,i)=>`<ellipse cx="12" cy="7" rx="2.6" ry="4.6" fill="hsl(${i*45} 85% 60%)" opacity=".85" transform="rotate(${r} 12 12)"/>`).join('')}</svg>`],
+  term: ['#1c1c1e', S('<path d="M6 8l4 4-4 4M12 16h6"/>')],
+  mail: ['linear-gradient(180deg,#43a8ff,#1a73ff)', S('<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M4.5 7l7.5 6 7.5-6"/>')],
+  all: [null, S('<path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" stroke-width="3.4"/>')],
+};
+
+/* ---------- the remote's key pages, laid out as in the app ---------- */
+const PAGES = ['MEDIA','VIDEO','DISPLAY','APPS','POWER'];
+const DECK = {
+  MEDIA:   [['rew'],['playpause',2],['fwd'],['voldown'],['volup'],['mute'],['kbd']],
+  VIDEO:   [['full',2],['cc'],['esc'],['tabprev'],['tabnext'],['playpause',2]],
+  DISPLAY: [['sunS'],['sunL'],['zoomout'],['zoomin'],['slide',3],['moon']],
+  APPS:    [['@music'],['@tv'],['@web'],['@notes'],['@photos'],['@mail'],['@term'],['@all']],
+  POWER:   [['sleep',2],['display'],['lock'],['restart',2],['power',2]],
+};
+function keyHTML([id, span = 1]) {
+  const st = span > 1 ? ` style="grid-column:span ${span}"` : '';
+  if (id === 'esc') return `<div class="key" data-k="esc"${st}>esc</div>`;
+  if (id === 'slide') return `<div class="key slide" data-k="slide"${st}>${I.timer}SLIDE TO SLEEP MAC</div>`;
+  if (id[0] === '@') { const [bg, g] = APPS[id.slice(1)]; return `<div class="key" data-k="${id.slice(1)}"${st}>${bg ? `<span class="app" style="background:${bg};${id==='@photos'?'color:#000':''}">${g}</span>` : `<span style="color:var(--keyIcon);display:grid">${g}</span>`}</div>`; }
+  return `<div class="key" data-k="${id}"${st}>${I[id]}</div>`;
+}
+const deckHTML = page => DECK[page].map(keyHTML).join('');
+function setLabels(el, page) {
+  const i = PAGES.indexOf(page);
+  el.innerHTML = PAGES.map((p, j) => `<span class="${j === i ? 'cur' : ''}" style="left:${50 + (j - i) * 34}%">${p}</span>`).join('');
+}
+function press(root, k, after = 0) {
+  setTimeout(() => { const el = root.querySelector(`[data-k="${k}"]`); if (!el) return; el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 230); }, after);
+}
+
+
+
+/* ---------- the 14 Pro features, in the order the remote plays them ---------- */
+const F = [
+  { t: 'Captions and tabs', d: 'Turn on subtitles and hop between browser tabs.', page: 'VIDEO', g: 0, key: 'cc',
+    glass: `<div><div class="gm">CAPTIONS ON</div><span class="sub">“I’ll be right back.”</span></div>` },
+  { t: 'Brightness and zoom', d: 'Dim the screen or zoom in without getting up.', page: 'DISPLAY', g: 0, key: 'sunL', bars: true,
+    glass: `<div><div class="gm">MAC BRIGHTNESS</div><div class="bars">${'<i></i>'.repeat(10)}</div></div>` },
+  { t: 'Sleep timer', d: 'Your Mac sleeps on time, even after your phone locks.', page: 'DISPLAY', g: 0, key: 'slide', clock: true,
+    glass: `<div><div class="gm">THE MAC SLEEPS IN</div><div class="gbig" data-clock>45:00</div></div>` },
+  { t: 'Night mode', d: 'A dim, warm remote that won’t light up the room.', page: 'MEDIA', g: 0, key: 'playpause', night: true,
+    glass: `<div><div class="gm">NIGHT MODE</div><div class="gbig" style="font-size:24px">DIM · WARM</div><div class="gm">WON’T LIGHT UP THE ROOM</div></div>` },
+  { t: 'Sound output', d: 'Switch the Mac between speakers, headphones, AirPods and the TV.', page: 'MEDIA', g: 0, key: 'volup', outs: true,
+    glass: `<div><div class="gm">PLAY SOUND ON</div><div class="outs"><div class="on"><span>MAC SPEAKERS</span><span>✓</span></div><div><span>AIRPODS PRO</span><span></span></div><div><span>LIVING ROOM TV</span><span></span></div></div></div>` },
+  { t: 'App switcher', d: 'Open, switch to and quit your Mac’s apps from the couch.', page: 'APPS', g: 1, key: 'music',
+    glass: `<div><span class="app" style="width:40px;height:40px;border-radius:10px;margin:0 auto;background:${APPS.music[0]}">${APPS.music[1]}</span><div class="gm" style="margin-top:10px">OPENING MUSIC</div></div>` },
+  { t: 'Sleep, lock and power', d: 'Sleep, lock, restart or shut down the Mac, or just turn its screen off.', page: 'POWER', g: 1, key: 'lock',
+    glass: `<div><div class="gicon">${I.lock}</div><div class="gm">LOCKING WORK LAPTOP</div></div>` },
+  { t: 'Air Mouse', d: 'Point your phone to move the pointer, like a TV remote.', page: 'MEDIA', g: 1, air: true,
+    glass: `<div style="display:grid;place-items:center"><div class="ring"><span class="cursor">${I.cursor}</span></div><div class="gm" style="margin-top:8px">POINT TO MOVE</div></div>` },
+  { t: 'Bigger pointer', d: 'Make the Mac’s pointer easy to see from across the room.', page: 'MEDIA', g: 1,
+    glass: `<div><div class="bigptr">${I.ptr}</div><div class="gm" style="margin-top:6px">FIND IT FROM THE SOFA</div></div>` },
+  { t: 'All your Macs', d: 'Pair as many Macs as you like and switch in a tap.', page: 'MEDIA', g: 1, macs: true,
+    glass: `<div><div class="gm">SWITCH MAC</div><div class="macrow"><span class="on">WORK LAPTOP</span><span>LIVING ROOM</span><span>STUDIO</span></div></div>` },
+  { t: 'Widgets and controls', d: 'Play, pause and change the volume from the Home Screen, Lock Screen and Control Center.', page: 'MEDIA', g: 2, key: 'playpause',
+    glass: `<div><div class="wid"><i>${I.rew}</i><i>${I.fwd}</i><i>${I.voldown}</i><i>${I.volup}</i></div><div class="gm">ON YOUR HOME SCREEN</div></div>` },
+  { t: 'Shortcuts and Siri', d: 'Run Mac commands, open links and apps from Shortcuts, Siri and automations.', page: 'MEDIA', g: 2,
+    glass: `<div><div class="gicon">${I.siri}</div><div class="gm">HEY SIRI</div><div class="quote">“Pause the Mac”</div></div>` },
+  { t: 'Send to Mac', d: 'Share a link or text from any app and it lands on the Mac.', page: 'MEDIA', g: 2,
+    glass: `<div><div class="gicon">${I.share}</div><div class="gm">LINK SENT TO WORK LAPTOP</div></div>` },
+  { t: 'Everything new', d: 'Every Pro feature added from here on is included.', page: 'MEDIA', g: 2,
+    glass: `<div><div class="gicon">${I.spark}</div><div class="gm">EVERY NEW PRO FEATURE</div></div>` },
+];
+const N = F.length;
+const GROUPS = ['Watch', 'Control', 'Anywhere'];
+const chevL = S('<path d="M15 5l-7 7 7 7" stroke-width="2.6"/>'), chevR = S('<path d="M9 5l7 7-7 7" stroke-width="2.6"/>');
+const SIG = `<svg width="18" height="11" viewBox="0 0 18 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5" width="3" height="6" rx="1" fill="currentColor"/><rect x="10" y="2.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="11" rx="1" fill="currentColor"/></svg>${I.wifi}<svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2.2" fill="currentColor"/><path d="M25 4.5v4a2 2 0 0 0 0-4z" fill="currentColor" opacity=".4"/></svg>`;
+
+/* one phone: the remote with a swipeable screen, plus whatever the layout adds */
+function phone(id, kind) {
+  const s = document.getElementById(id);
+  const middle = kind === 'b'
+    ? `<div class="ftape"><div class="rail2" data-tape>${F.map(f => `<span>${f.t.toUpperCase()}</span>`).join('')}</div><span class="mk"></span></div>`
+    : `<div class="strip"><div class="labels" data-labels></div><span class="mk"></span></div>`;
+  s.innerHTML = `
+    <div class="island"></div><div class="status"><span>9:41</span><span class="r">${SIG}</span></div>
+    <div class="x">${I.x}</div>
+    <div class="content">
+      <div class="h">Get the whole remote.<br><em>Pay only once.</em></div>
+      ${kind === 'c' ? `<div class="seg" data-seg><span class="th"></span>${GROUPS.map(g => `<button>${g}</button>`).join('')}</div>` : ''}
+      <div class="remote" style="margin-top:${kind === 'c' ? 0 : 18}px">
+        <div class="glassbox">
+          <div class="track" data-track>${F.map(f => `<div class="slide">${f.glass}</div>`).join('')}</div>
+          <div class="gtop"><span data-macname>WORK LAPTOP ⌄</span><span class="ms">2 MS</span></div>
+          <div class="hint" data-hint>‹ SWIPE ›</div>
+          <div class="air" data-air><i></i>AIR</div>
+        </div>
+        ${middle}
+        <div class="deck"><div class="keys" data-keys></div></div>
+      </div>
+      <div class="cap" data-cap><h3></h3><p></p></div>
+      ${kind === 'a' ? `<div class="nav"><span class="ct" data-ct></span><span class="arr"><button data-prev aria-label="Previous">${chevL}</button><button data-next aria-label="Next">${chevR}</button></span></div>` : ''}
+      ${kind === 'c' ? `<div class="free">${I.check}<div><b>Always free</b>Trackpad, keyboard, play/pause, seek and volume on one Mac.</div></div>` : ''}
+      <div style="height:14px"></div>
+    </div>
+    <div class="foot">
+      <button class="btn">Unlock Pro · $9.99</button>
+      <p class="terms">Free for 7 days, then <b>$9.99 once</b>.</p>
+      <p class="links"><span>Restore</span><span>Terms</span><span>Privacy</span></p>
+    </div>
+    <div class="homebar"></div>`;
+  const $ = q => s.querySelector(q);
+  const track = $('[data-track]'), keys = $('[data-keys]'), labels = $('[data-labels]'), cap = $('[data-cap]'), ct = $('[data-ct]');
+  const air = $('[data-air]'), macname = $('[data-macname]'), hint = $('[data-hint]'), tape = $('[data-tape]'), seg = $('[data-seg]');
+  const slides = [...track.children];
+  let idx = -1, page = null, timers = [], held = 0, glassAuto = false, tapeAuto = false, gT, tT;
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+  function play(i) {
+    const f = F[i], sl = slides[i];
+    timers.splice(0).forEach(t => { clearTimeout(t); clearInterval(t); });
+    if (f.key) [500, 1700].forEach(t => later(() => press(s, f.key), t));
+    if (f.bars) { const b = [...sl.querySelectorAll('.bars i')]; let n = 3; const set = () => b.forEach((x, j) => x.classList.toggle('on', j < n)); set();
+      [600, 900, 1200, 1500].forEach(t => later(() => { press(s, 'sunL'); n++; set(); }, t)); }
+    if (f.clock) { const c = sl.querySelector('[data-clock]'); let t = 45 * 60; c.textContent = '45:00';
+      const iv = setInterval(() => { t--; c.textContent = `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; }, 260); timers.push(iv); }
+    if (f.outs) { const r = [...sl.querySelectorAll('.outs div')]; const set = k => r.forEach((x, j) => { x.classList.toggle('on', j === k); x.lastElementChild.textContent = j === k ? '✓' : ''; }); set(0); later(() => set(1), 1100); }
+    if (f.macs) { const m = [...sl.querySelectorAll('.macrow span')]; m.forEach((x, j) => x.classList.toggle('on', j === 0)); later(() => { m.forEach((x, j) => x.classList.toggle('on', j === 1)); macname.textContent = 'LIVING ROOM ⌄'; }, 1100); }
+  }
+
+  function apply(i, from) {
+    if (i === idx) return;
+    idx = i; const f = F[i];
+    s.classList.toggle('night', !!f.night); s.classList.toggle('day', !f.night);
+    air.classList.toggle('on', !!f.air);
+    macname.textContent = 'WORK LAPTOP ⌄';
+    if (f.page !== page) { page = f.page; keys.innerHTML = deckHTML(page); keys.classList.remove('swap'); void keys.offsetWidth; keys.classList.add('swap'); labels && setLabels(labels, page); }
+    cap.querySelector('h3').textContent = f.t; cap.querySelector('p').textContent = f.d;
+    cap.classList.remove('fade'); void cap.offsetWidth; cap.classList.add('fade');
+    if (ct) ct.textContent = `${i + 1} OF ${N}`;
+    if (tape) { [...tape.children].forEach((x, j) => x.classList.toggle('cur', j === i));
+      if (from !== 'tape') { tapeAuto = true; const el = tape.children[i]; tape.scrollTo({ left: el.offsetLeft - tape.clientWidth / 2 + el.offsetWidth / 2, behavior: 'smooth' }); } }
+    if (seg) { const b = [...seg.querySelectorAll('button')]; b.forEach((x, j) => x.classList.toggle('on', j === f.g)); seg.querySelector('.th').style.transform = `translateX(${f.g * 100}%)`; }
+    if (from !== 'glass') { glassAuto = true; track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' }); }
+    play(i);
+  }
+  const go = (i, from) => apply(((i % N) + N) % N, from);
+  const hold = () => { held = Date.now() + 9000; hint.classList.add('gone'); glassAuto = tapeAuto = false; };
+
+  /* swipe the screen: native scroll with snapping, plus mouse drag for this page */
+  // Act once the screen settles: a scroll we started ourselves just finishes; one you made picks that feature.
+  track.addEventListener('scroll', () => {
+    clearTimeout(gT);
+    gT = setTimeout(() => {
+      if (drag) return;
+      if (glassAuto) { glassAuto = false; return; }
+      const i = Math.round(track.scrollLeft / track.clientWidth);
+      if (i !== idx) apply(i, 'glass');
+    }, 110);
+  }, { passive: true });
+  ['touchstart', 'wheel'].forEach(e => track.addEventListener(e, hold, { passive: true }));
+  let drag = null;
+  track.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; hold(); drag = { x: e.clientX, l: track.scrollLeft, i: idx }; track.classList.add('dragging'); track.setPointerCapture(e.pointerId); });
+  track.addEventListener('pointermove', e => { if (drag) track.scrollLeft = drag.l - (e.clientX - drag.x); });
+  const end = e => { if (!drag) return; const dx = e.clientX - drag.x; track.classList.remove('dragging');
+    const i = Math.abs(dx) > 40 ? drag.i + (dx < 0 ? 1 : -1) : drag.i; drag = null; idx = -1; go(Math.max(0, Math.min(N - 1, i)), 'drag'); };
+  track.addEventListener('pointerup', end); track.addEventListener('pointercancel', end);
+
+  $('[data-prev]') && ($('[data-prev]').onclick = () => { hold(); go(idx - 1, 'btn'); });
+  $('[data-next]') && ($('[data-next]').onclick = () => { hold(); go(idx + 1, 'btn'); });
+
+  if (tape) {
+    const nearest = () => { const mid = tape.scrollLeft + tape.clientWidth / 2; let best = 0, bd = 1e9;
+      [...tape.children].forEach((el, j) => { const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = j; } }); return best; };
+    tape.addEventListener('scroll', () => {
+      if (!tapeAuto) { const n = nearest(); [...tape.children].forEach((x, j) => x.classList.toggle('cur', j === n)); }
+      clearTimeout(tT);
+      tT = setTimeout(() => {
+        if (td) return;
+        if (tapeAuto) { tapeAuto = false; return; }
+        const n = nearest(); if (n !== idx) apply(n, 'tape');
+      }, 140);
+    }, { passive: true });
+    ['touchstart', 'wheel'].forEach(e => tape.addEventListener(e, hold, { passive: true }));
+    [...tape.children].forEach((el, j) => el.onclick = () => { hold(); go(j, 'btn'); });
+    let td = null;
+    tape.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; hold(); td = { x: e.clientX, l: tape.scrollLeft }; tape.style.scrollSnapType = 'none'; tape.setPointerCapture(e.pointerId); });
+    tape.addEventListener('pointermove', e => { if (td) tape.scrollLeft = td.l - (e.clientX - td.x); });
+    const tend = () => { if (!td) return; td = null; const n = nearest(); tape.style.scrollSnapType = ''; idx = -1; go(n, 'btn'); };
+    tape.addEventListener('pointerup', tend); tape.addEventListener('pointercancel', tend);
+  }
+  if (seg) [...seg.querySelectorAll('button')].forEach((b, g) => b.onclick = () => { hold(); go(F.findIndex(f => f.g === g), 'btn'); });
+
+  go(0, 'init');
+  setInterval(() => { if (Date.now() > held) go(idx + 1, 'auto'); }, 3200);
+}
+phone('pa', 'a'); phone('pb', 'b'); phone('pc', 'c');
+</script>
+</body>
+</html>
