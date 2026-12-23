@@ -115,24 +115,16 @@ struct PaywallView: View {
 
     private var offer: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 24) {
                 header
                     .reveal(shown, order: 0, reduceMotion: reduceMotion)
                 ProLiveRemote(scene: $scene, held: $held)
                     .reveal(shown, order: 1, reduceMotion: reduceMotion)
-                VStack(alignment: .leading, spacing: 12) {
-                    ProFeatureChips(scene: $scene, held: $held)
-                    (Text("Always free: ").fontWeight(.semibold).foregroundStyle(theme.foreground)
-                     + Text(ProFeature.freeSummary.prefix(1).lowercased() + ProFeature.freeSummary.dropFirst()))
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 2)
-                }
-                .reveal(shown, order: 2, reduceMotion: reduceMotion)
+                ProFeatureCaption(scene: $scene, held: $held)
+                    .reveal(shown, order: 2, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 28)
             .padding(.bottom, 16)
             .readableColumn()
         }
@@ -142,14 +134,7 @@ struct PaywallView: View {
 
     /// The brand line and a two-line headline: the deal, in four words where it can be.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ProHeroIcon(size: 22)
-                Text("COUCH REMOTE PRO")
-                    .font(Faces.label(11))
-                    .tracking(1.6)
-                    .foregroundStyle(theme.secondary)
-            }
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(headline.0).foregroundStyle(theme.foreground)
                 Text(headline.1).foregroundStyle(theme.secondary)

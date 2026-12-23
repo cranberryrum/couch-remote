@@ -20,9 +20,8 @@ struct ProLiveRemote: View {
     private var mode: DeckMode { feature.demoPage }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             glass
-            DemoTape(mode: mode)
             DemoDeck(mode: mode, pressed: pressed)
         }
         .task(id: scene) { await play() }
@@ -78,7 +77,7 @@ struct ProLiveRemote: View {
         }
         .clipShape(shape)
         .overlay(shape.strokeBorder(theme.line, lineWidth: 1))
-        .frame(height: 140)
+        .frame(height: 168)
         .animation(Motion.easeOut(0.32), value: feature)
     }
 
@@ -117,26 +116,6 @@ extension ProFeature {
         .macs, .power, .widgets, .shortcuts, .sendToMac, .pointer, .future,
     ]
 
-    /// A short name for the chips under the remote.
-    var chip: String {
-        switch self {
-        case .macs: "All your Macs"
-        case .sleepTimer: "Sleep timer"
-        case .nightMode: "Night mode"
-        case .display: "Brightness, zoom"
-        case .videoKeys: "Captions, tabs"
-        case .apps: "Open apps"
-        case .power: "Sleep, lock, power"
-        case .widgets: "Widgets"
-        case .shortcuts: "Siri, Shortcuts"
-        case .sendToMac: "Send to Mac"
-        case .airMouse: "Air Mouse"
-        case .pointer: "Big pointer"
-        case .soundOutput: "Sound output"
-        case .future: "Future features"
-        }
-    }
-
     /// The key page shown under the glass while this feature plays.
     var demoPage: DeckMode {
         switch self {
@@ -160,75 +139,6 @@ extension ProFeature {
         case .soundOutput: "volUp"
         default: nil
         }
-    }
-}
-
-// MARK: Tape
-
-/// The mode tape, as on the remote: names slide under the red needle when the page changes.
-private struct DemoTape: View {
-    let mode: DeckMode
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let cell = width * 0.34
-            let progress = CGFloat(mode.rawValue)
-            ZStack {
-                theme.chip
-                ZStack {
-                    Canvas { context, size in
-                        let pitch: CGFloat = 6
-                        var x = (-progress * cell).truncatingRemainder(dividingBy: pitch * 5) - pitch * 5
-                        var index = 0
-                        while x < size.width + pitch {
-                            let tall = index % 5 == 0
-                            let h: CGFloat = tall ? 6 : 3.5
-                            context.fill(Path(CGRect(x: x, y: size.height - h, width: 1, height: h)),
-                                         with: .color(theme.chipText.opacity(tall ? 0.45 : 0.25)))
-                            x += pitch
-                            index += 1
-                        }
-                    }
-                    .opacity(0.5)
-                    ForEach(DeckMode.allCases) { item in
-                        Text(item.title)
-                            .font(Faces.label(11))
-                            .tracking(1.6)
-                            .foregroundStyle(theme.chipText)
-                            .fixedSize()
-                            .opacity(item == mode ? 1 : 0.38)
-                            .position(x: width / 2 + (CGFloat(item.rawValue) - progress) * cell, y: proxy.size.height / 2)
-                    }
-                }
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22),
-                                             .init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
-                                     startPoint: .leading, endPoint: .trailing))
-                DemoNeedle()
-                    .fill(theme.accent)
-                    .frame(width: 8, height: proxy.size.height)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .animation(.spring(duration: 0.45, bounce: 0), value: mode)
-        }
-        .frame(height: 28)
-    }
-}
-
-private struct DemoNeedle: Shape {
-    nonisolated func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let w = rect.width, h: CGFloat = 5
-        path.move(to: CGPoint(x: rect.midX - w / 2, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.midX + w / 2, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.minY + h))
-        path.closeSubpath()
-        path.move(to: CGPoint(x: rect.midX - w / 2, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.midX + w / 2, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - h))
-        path.closeSubpath()
-        return path
     }
 }
 
@@ -381,77 +291,52 @@ private struct DemoKeyView: View {
     }
 }
 
-// MARK: Chips
+// MARK: Caption
 
-/// Every Pro feature as a small chip; the one playing is lit. Tap one to play it.
-struct ProFeatureChips: View {
+/// Under the remote: the name of what's playing, one line on what it does, and where it is in the run.
+/// Tap it to skip ahead.
+struct ProFeatureCaption: View {
     @Binding var scene: Int
     @Binding var held: Bool
     @Environment(\.theme) private var theme
 
+    private var feature: ProFeature { ProFeature.demoOrder[scene] }
+
     var body: some View {
-        ChipFlow(spacing: 5) {
-            ForEach(Array(ProFeature.demoOrder.enumerated()), id: \.element) { index, feature in
-                let on = index == scene
-                Button {
-                    held = true
-                    scene = index
-                } label: {
-                    Text(feature.chip)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(on ? theme.glassText : theme.secondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(on ? theme.glass : theme.keyTop, in: Capsule())
-                        .overlay(Capsule().strokeBorder(theme.border, lineWidth: on ? 0 : 0.5))
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(feature.title)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(theme.foreground)
+                Text(feature.detail)
+                    .font(.subheadline)
+                    .foregroundStyle(theme.secondary)
+                    .lineLimit(2, reservesSpace: true)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .id(feature)
+            .transition(.blurReplace)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 5) {
+                ForEach(ProFeature.demoOrder.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(index == scene ? theme.foreground : theme.secondary.opacity(0.3))
+                        .frame(width: index == scene ? 16 : 5, height: 5)
                 }
-                .buttonStyle(IconButtonStyle())
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
+            .accessibilityHidden(true)
         }
-        .animation(Motion.quick, value: scene)
+        .padding(.horizontal, 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            held = true
+            scene = (scene + 1) % ProFeature.demoOrder.count
+        }
+        .animation(Motion.easeOut(0.3), value: scene)
         .sensoryFeedback(.selection, trigger: held ? scene : -1)
-    }
-}
-
-/// Lays chips out in rows, wrapping to the next line when one doesn't fit.
-private struct ChipFlow: Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
-        let height = rows.last.map { $0.y + $0.height } ?? 0
-        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for row in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-        }
-    }
-
-    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0; var y: CGFloat = 0 }
-
-    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = [Row()]
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let needed = rows[rows.count - 1].items.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
-            if needed > width, !rows[rows.count - 1].items.isEmpty {
-                let y = rows[rows.count - 1].y + rows[rows.count - 1].height + spacing
-                rows.append(Row(y: y))
-            }
-            var row = rows[rows.count - 1]
-            row.width = row.items.isEmpty ? size.width : row.width + spacing + size.width
-            row.height = max(row.height, size.height)
-            row.items.append(index)
-            rows[rows.count - 1] = row
-        }
-        return rows
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Shows the next Pro feature")
     }
 }
