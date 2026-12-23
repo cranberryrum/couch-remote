@@ -152,8 +152,8 @@ struct PaywallView: View {
 
     private var headline: (String, String) {
         switch context {
-        case .trialEnded: ("Your trial ended.", "Keep it all, pay once.")
-        default: ("Every feature.", "Pay once.")
+        case .trialEnded: ("Keep the whole remote.", "Pay only once.")
+        default: ("Get the whole remote.", "Pay only once.")
         }
     }
 
