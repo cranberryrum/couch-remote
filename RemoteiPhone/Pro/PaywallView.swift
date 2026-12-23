@@ -115,7 +115,7 @@ struct PaywallView: View {
 
     private var offer: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
                 header
                     .reveal(shown, order: 0, reduceMotion: reduceMotion)
                 ProLiveRemote(scene: $scene, held: $held)
@@ -124,11 +124,10 @@ struct PaywallView: View {
                     .reveal(shown, order: 2, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 28)
+            .padding(.top, 22)
             .padding(.bottom, 16)
             .readableColumn()
         }
-        .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
     }
 
@@ -139,9 +138,10 @@ struct PaywallView: View {
                 Text(headline.0).foregroundStyle(theme.foreground)
                 Text(headline.1).foregroundStyle(theme.secondary)
             }
-            .font(.system(size: 31, weight: .bold))
-            .tracking(-0.6)
-            .fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: 26, weight: .bold))
+            .tracking(-0.5)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
         }
@@ -161,8 +161,9 @@ struct PaywallView: View {
     private var terms: String {
         let price = store.price(selected) ?? "one price"
         switch store.access {
-        case .trialNotStarted: return "7 days free from your first connect. Then \(price) once."
-        case .trial(let end): return "Free until \(end.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))). Then \(price) once."
+        // Say what you pay and when, then the thing no subscription app can say.
+        case .trialNotStarted: return "Free for 7 days, then \(price) once. No subscription."
+        case .trial(let end): return "Free until \(end.formatted(.dateTime.day().month(.abbreviated))), then \(price) once. No subscription."
         default: return "\(price) once. No subscription, no account."
         }
     }
