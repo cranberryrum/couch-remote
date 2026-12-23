@@ -56,6 +56,7 @@ private let samples: [Message] = [
     .soundOutputs([SoundOutput(id: 73, name: "MacBook Pro Speakers", kind: .builtIn, isCurrent: true),
                    SoundOutput(id: 91, name: "Aditya's AirPods Pro", kind: .bluetooth, isCurrent: false),
                    SoundOutput(id: 4, name: "LG UltraFine 🎵", kind: .display, isCurrent: false)]),
+    .brief,
 ]
 
 @Suite struct WireFormatTests {
@@ -99,8 +100,22 @@ private let samples: [Message] = [
     }
 
     @Test func protocolVersionIsBumpedForAppendedValues() {
-        #expect(Message.protocolVersion == 4)
-        #expect(Message.minimumPeerVersion == 3) // v3 apps keep working with v4 ones
+        #expect(Message.protocolVersion == 5)
+        #expect(Message.minimumPeerVersion == 3) // v3 and v4 apps keep working with v5 ones
+    }
+
+    @Test func briefIsOneByte() throws {
+        #expect(Message.brief.encoded() == [0x18])
+        #expect(try Message(payload: [0x18]) == .brief)
+    }
+
+    @Test func muteFallsBackToMForOlderMacs() {
+        #expect(MediaKey.mute.rawValue == 7)
+        #expect(Message.media(.mute).encoded() == [0x05, 7])
+        #expect(Message.media(.mute).adapted(toPeerVersion: 4) == .key(.m, modifiers: []))
+        #expect(Message.media(.mute).adapted(toPeerVersion: nil) == .key(.m, modifiers: []))
+        #expect(Message.media(.mute).adapted(toPeerVersion: 5) == .media(.mute))
+        #expect(Message.media(.playPause).adapted(toPeerVersion: 4) == .media(.playPause))
     }
 
     @Test func protocol4RawValuesAreFixed() {

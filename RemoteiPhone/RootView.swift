@@ -116,8 +116,10 @@ private struct WidgetSync: ViewModifier {
     let client: RemoteClient
     @Environment(ProStore.self) private var store
 
-    private var proUntil: Date {
-        switch store.access {
+    /// Nil until the App Store has answered: a paying user looks free until then.
+    private var proUntil: Date? {
+        if !store.entitlementsLoaded, store.access == .free { return nil }
+        return switch store.access {
         case .trialNotStarted, .pro: .distantFuture
         case .trial(let end): end
         case .free: .distantPast
@@ -133,6 +135,7 @@ private struct WidgetSync: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: proUntil, initial: true) { _, until in
+                guard let until else { return }
                 SharedPairings.setProUntil(until)
                 WidgetCenter.shared.reloadAllTimelines()
                 if #available(iOS 18, *) { ControlCenter.shared.reloadAllControls() }
@@ -359,10 +362,12 @@ private struct ProLifecycle: ViewModifier {
     @AppStorage(ProFlags.trialEndedShown) private var trialEndedShown = false
     @AppStorage(ProFlags.earlySupporterThanked) private var earlySupporterThanked = false
 
-    private enum Moment: Equatable { case trialNotStarted, trial, free, paid, earlySupporter }
+    private enum Moment: Equatable { case loading, trialNotStarted, trial, free, paid, earlySupporter }
 
     private var moment: Moment {
-        switch store.access {
+        // A paying user looks free until the App Store answers: don't lock Night or show the paywall yet.
+        if !store.entitlementsLoaded, store.access == .free { return .loading }
+        return switch store.access {
         case .trialNotStarted: .trialNotStarted
         case .trial: .trial
         case .free: .free
@@ -394,18 +399,20 @@ private struct ProLifecycle: ViewModifier {
         switch moment {
         case .free where !trialEndedShown:
             trialEndedShown = true
-            presentAfterSettling(.paywall(.trialEnded))
+            presentAfterSettling(.paywall(.trialEnded), while: .free)
         case .earlySupporter where !earlySupporterThanked:
             earlySupporterThanked = true
-            presentAfterSettling(.earlySupporter)
+            presentAfterSettling(.earlySupporter, while: .earlySupporter)
         default:
             break
         }
     }
 
-    private func presentAfterSettling(_ sheet: ProSheet) {
+    /// Shows the sheet after a beat, unless the moment changed meanwhile (a purchase restored late).
+    private func presentAfterSettling(_ sheet: ProSheet, while expected: Moment) {
         Task {
             try? await Task.sleep(for: .milliseconds(500))
+            guard moment == expected else { return }
             presentPro(sheet)
         }
     }

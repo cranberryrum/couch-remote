@@ -32,6 +32,8 @@ public enum MediaKey: UInt8, Sendable, CaseIterable {
     case volumeDown = 4
     case brightnessUp = 5
     case brightnessDown = 6
+    /// Protocol 5. Older Macs get `m` instead (see `Message.adapted(toPeerVersion:)`).
+    case mute = 7
 }
 
 public enum KeyCode: UInt8, Sendable, CaseIterable {
@@ -218,6 +220,10 @@ public enum Message: Sendable, Equatable {
     case sound(SoundCommand)
     /// Mac → phone: every sound output, at most `maxSoundOutputs`. Protocol 4.
     case soundOutputs([SoundOutput])
+    /// Phone → Mac, right after `hello` (protocol 5): this link is a widget, control or shortcut
+    /// that sends a command or two and closes. It runs beside the phone app's own link instead of
+    /// replacing it. An older Mac skips it and replaces the app's link, as before.
+    case brief
 }
 
 extension Message {
@@ -228,7 +234,7 @@ extension Message {
     /// Apps up to iPhone 0.3.1 / Mac 0.3.2 predate that and demand an exact match. The Mac copes
     /// with those iPhones by answering in the lower version (see `welcome`); those Macs still refuse
     /// a v4 iPhone, which then says "update the Mac app".
-    public static let protocolVersion: UInt8 = 4
+    public static let protocolVersion: UInt8 = 5
 
     /// The oldest peer this build can talk to. Raise it only for a change an older peer can't
     /// survive (a new handshake, a re-laid-out message); that is what "Update the other app" is for.
@@ -245,6 +251,19 @@ extension Message {
 
     public static func peerHasMacActions(_ version: UInt8?) -> Bool {
         (version ?? 0) >= macActionsVersion
+    }
+
+    /// The first version with the system mute key (`MediaKey.mute`).
+    public static let muteKeyVersion: UInt8 = 5
+
+    /// What to send a peer of `version` in place of this message: an older Mac would skip a value
+    /// it doesn't know, so it gets the closest thing it understands. `nil` means unknown (assume old).
+    public func adapted(toPeerVersion version: UInt8?) -> Message {
+        if case .media(.mute) = self, (version ?? 0) < Self.muteKeyVersion {
+            // YouTube's and most web players' mute shortcut: the best a protocol-4 Mac can do.
+            return .key(.m, modifiers: [])
+        }
+        return self
     }
 
     /// Pointer sizes in tenths: 1× (the Mac's own) to 4× (macOS's largest).

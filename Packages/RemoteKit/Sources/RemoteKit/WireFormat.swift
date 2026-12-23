@@ -37,6 +37,7 @@ import Foundation
 ///     sound      0x16  u8 kind: 0 list, 1 select + u32 device ID         (protocol 4)
 ///     soundOutputs 0x17 u8 count (≤ 32), then each: u32 device ID, u8 kind, u8 flags (bit 0: current),
 ///                        u8 name length (≤ 120), utf8 name               (protocol 4)
+///     brief      0x18  (no fields)                                      (protocol 5)
 ///
 /// `hello` and `welcome` start with the protocol version so a mismatch can be reported
 /// even when the rest of the layout has changed.
@@ -86,6 +87,7 @@ private enum Tag: UInt8 {
     case pointer = 0x15
     case sound = 0x16
     case soundOutputs = 0x17
+    case brief = 0x18
 }
 
 private enum SoundKind: UInt8 {
@@ -272,6 +274,8 @@ extension Message {
                 w.u8(UInt8(name.count))
                 w.append(name)
             }
+        case .brief:
+            w.u8(Tag.brief.rawValue)
         }
         return w.bytes
     }
@@ -417,6 +421,8 @@ extension Message {
                 outputs.append(SoundOutput(id: id, name: name, kind: kind, isCurrent: flags & 1 != 0))
             }
             self = .soundOutputs(outputs)
+        case .brief:
+            self = .brief
         }
         guard r.isAtEnd else { throw .trailingBytes }
     }

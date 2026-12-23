@@ -59,7 +59,7 @@ nonisolated enum MacCommand: String, AppEnum {
         case .previousTrack: .media(.previous)
         case .volumeUp: .media(.volumeUp)
         case .volumeDown: .media(.volumeDown)
-        case .mute: .key(.m)
+        case .mute: .media(.mute)
         case .sleep: .system(.sleep)
         case .lockScreen: .system(.lockScreen)
         case .displayOff: .system(.displayOff)

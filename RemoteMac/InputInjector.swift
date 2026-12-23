@@ -34,7 +34,7 @@ final class InputInjector {
         case .text(let text):
             type(text)
         case .hello, .welcome, .sleepTimer, .macStatus, .disconnect, .ping, .pong, .codePairing,
-             .system, .openURL, .clipboard, .apps, .appData, .appAction, .pointer, .sound, .soundOutputs:
+             .system, .openURL, .clipboard, .apps, .appData, .appAction, .pointer, .sound, .soundOutputs, .brief:
             break // handled by the server
         }
     }
@@ -162,7 +162,36 @@ final class InputInjector {
 
     // MARK: Keys
 
-    /// ANSI virtual key codes (kVK_*).
+    /// The character a key stands for, for keys whose position differs between layouts.
+    private static func character(for key: KeyCode) -> Character? {
+        switch key {
+        case .f: "f"
+        case .m: "m"
+        case .c: "c"
+        case .k: "k"
+        case .j: "j"
+        case .l: "l"
+        case .t: "t"
+        case .w: "w"
+        case .equal: "="
+        case .minus: "-"
+        case .zero: "0"
+        case .v: "v"
+        default: nil
+        }
+    }
+
+    /// The key that types `key`'s character on the Mac's layout, so ⌘W is ⌘W on AZERTY too.
+    /// Arrows, Return and the like sit in the same place everywhere.
+    private static func layoutKey(for key: KeyCode) -> CGKeyCode {
+        guard let character = character(for: key) else { return virtualKey(for: key) }
+        if let code = KeyLayout.keyCode(for: character) { return code }
+        // No "=" on the layout without Shift (German, Swiss): apps take ⌘+ for Zoom In there.
+        if key == .equal, let code = KeyLayout.keyCode(for: "+") { return code }
+        return virtualKey(for: key)
+    }
+
+    /// ANSI virtual key codes (kVK_*): the US position of each key.
     private static func virtualKey(for key: KeyCode) -> CGKeyCode {
         switch key {
         case .arrowLeft: 123
@@ -199,7 +228,7 @@ final class InputInjector {
     }
 
     private func postKey(_ key: KeyCode, modifiers: KeyModifiers) {
-        let virtualKey = Self.virtualKey(for: key)
+        let virtualKey = Self.layoutKey(for: key)
         // Set flags explicitly so a modifier physically held on the Mac can't leak in.
         var flags = Self.flags(for: modifiers)
         // A real keyboard's arrow keys carry these two flags, and macOS only honours ⌃← / ⌃→ /
@@ -212,7 +241,7 @@ final class InputInjector {
             event.flags = flags
             event.post(tap: .cghidEventTap)
         }
-        if !modifiers.isEmpty { releaseModifiers() }
+        if !flags.isEmpty { releaseModifiers() }
     }
 
     /// A key event that carries ⌃/⌘/⌥/⇧ in its flags makes macOS record that modifier as held,
@@ -229,7 +258,7 @@ final class InputInjector {
     /// ⌃⌘Q, the system's Lock Screen shortcut. Only a fallback: it does nothing if the shortcut was
     /// changed, and macOS may ignore it when it's synthesized.
     func lockScreen() {
-        let q: CGKeyCode = 12
+        let q = KeyLayout.keyCode(for: "q") ?? 12
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: q, keyDown: down) else { continue }
             event.flags = [.maskControl, .maskCommand]
@@ -294,6 +323,7 @@ final class InputInjector {
         case .previous: keyType = NX_KEYTYPE_REWIND
         case .volumeUp: keyType = NX_KEYTYPE_SOUND_UP
         case .volumeDown: keyType = NX_KEYTYPE_SOUND_DOWN
+        case .mute: keyType = NX_KEYTYPE_MUTE
         // Same path as the brightness keys on the keyboard: built-in and Apple displays respond;
         // a third-party external monitor usually doesn't.
         case .brightnessUp: keyType = NX_KEYTYPE_BRIGHTNESS_UP

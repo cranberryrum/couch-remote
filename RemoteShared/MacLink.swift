@@ -161,6 +161,8 @@ final class MacLink {
         case .ready:
             let proof = HelloProof.make(key: mac.key, deviceID: deviceID, pairingID: mac.pairingID)
             write(.hello(protocolVersion: Message.protocolVersion, deviceID: deviceID, pairingID: mac.pairingID, name: UIDevice.current.name, proof: proof))
+            // So the Mac runs this link beside the app's own instead of taking the Mac away from it.
+            write(.brief)
             receive()
         case .waiting(let error):
             if case .tls = error { done.resume(.failure(MacLinkError.rejected(mac.displayName))) }
@@ -202,7 +204,7 @@ final class MacLink {
                 return done.resume(.failure(MacLinkError.macTooOld(mac.displayName)))
             }
             switch job {
-            case .send(let messages): finish(sending: messages)
+            case .send(let messages): finish(sending: messages.map { $0.adapted(toPeerVersion: version) })
             case .fetchApps: write(.apps(.watch))
             case .fetchIcons(let ids): for id in ids { write(.apps(.icon(bundleID: id))) }
             }

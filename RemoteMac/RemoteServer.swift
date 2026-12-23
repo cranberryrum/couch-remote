@@ -32,6 +32,11 @@ final class RemoteServer {
     @ObservationIgnored private var listener: NWListener?
     @ObservationIgnored private var active: Session?
     @ObservationIgnored private var unauthenticated: [ObjectIdentifier: Session] = [:]
+    /// Short-lived links (widgets, controls, shortcuts) from the phone that's connected, running
+    /// beside its app's link instead of replacing it.
+    @ObservationIgnored private var sides: [ObjectIdentifier: Session] = [:]
+    /// A second link from the connected phone, until its first message says whether it's `brief`.
+    @ObservationIgnored private var undecided: [ObjectIdentifier: Session] = [:]
     /// The one connection currently entering a code, if any.
     @ObservationIgnored private weak var codeSession: Session?
     @ObservationIgnored private var codeFailures = 0
@@ -50,6 +55,9 @@ final class RemoteServer {
     private static let acceptingKey = "acceptConnections"
     private static let maxUnauthenticated = 4
     private static let helloTimeout: Duration = .seconds(5)
+    /// How long a second link from the connected phone has to say it's `brief`. A widget sends it
+    /// together with `hello`; anything else replaces the app's link after this.
+    private static let briefTimeout: Duration = .milliseconds(500)
     /// A whole code exchange is 22 short round trips; this is generous even on slow Wi-Fi.
     private static let codeTimeout: Duration = .seconds(20)
 
@@ -60,6 +68,13 @@ final class RemoteServer {
         var helloTimeout: Task<Void, Never>?
         var codePairing: CodePairingResponder?
         var codePaired = false
+        /// Said `brief`: a widget, control or shortcut that sends a command and closes.
+        var isBrief = false
+        var briefTimeout: Task<Void, Never>?
+        /// The welcome's version (the lower of the two apps').
+        var version: UInt8 = 0
+        /// Clipboard parts from a side link, kept apart from the app's.
+        var clipboard = ClipboardAssembler()
 
         init(_ connection: NWConnection) { self.connection = connection }
 
@@ -135,6 +150,7 @@ final class RemoteServer {
             disconnectActive(reason: .serverStopped)
             for session in unauthenticated.values { session.connection.cancel() }
             unauthenticated.removeAll()
+            for session in Array(sides.values) + Array(undecided.values) { end(session) }
         }
     }
 
@@ -159,6 +175,9 @@ final class RemoteServer {
     func forgetPhone(_ pairingID: UUID) {
         guard pairing.forget(pairingID: pairingID) else { return }
         if active?.phone?.pairingID == pairingID { disconnectActive(reason: .forgotten) }
+        for session in Array(sides.values) + Array(undecided.values) where session.phone?.pairingID == pairingID {
+            end(session)
+        }
         refreshListener()
     }
 
@@ -349,7 +368,8 @@ final class RemoteServer {
     }
 
     private func isLive(_ session: Session) -> Bool {
-        session === active || unauthenticated[ObjectIdentifier(session)] != nil
+        let id = ObjectIdentifier(session)
+        return session === active || unauthenticated[id] != nil || sides[id] != nil || undecided[id] != nil
     }
 
     private func end(_ session: Session) {
@@ -360,7 +380,10 @@ final class RemoteServer {
         }
         if session === codeSession { codeSession = nil }
         session.helloTimeout?.cancel()
+        session.briefTimeout?.cancel()
         unauthenticated[ObjectIdentifier(session)] = nil
+        sides[ObjectIdentifier(session)] = nil
+        undecided[ObjectIdentifier(session)] = nil
         session.connection.cancel()
         if session === active { clearActive() }
     }
@@ -421,6 +444,23 @@ final class RemoteServer {
             authenticate(session, version: version, deviceID: deviceID, pairingID: pairingID, name: name, proof: proof)
             return
         }
+        let id = ObjectIdentifier(session)
+        if undecided[id] != nil {
+            undecided[id] = nil
+            session.briefTimeout?.cancel()
+            if case .brief = message {
+                session.isBrief = true
+                sides[id] = session
+                return
+            }
+            takeOver(session) // an app's link after all: carry on and handle this message
+        }
+        if case .brief = message {
+            // A widget's link while no app is connected: it's the active one, but the app may join it.
+            session.isBrief = true
+            return
+        }
+        if sides[id] != nil { return handleSide(message, from: session) }
         guard session === active else { return }
 
         switch message {
@@ -446,7 +486,7 @@ final class RemoteServer {
             pointerSize.handle(command)
         case .sound(let command):
             soundOutputs.handle(command)
-        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing, .appData, .soundOutputs:
+        case .hello, .welcome, .macStatus, .disconnect, .pong, .codePairing, .appData, .soundOutputs, .brief:
             break
         default:
             injector.handle(message)
@@ -538,22 +578,73 @@ final class RemoteServer {
         }
     }
 
+    /// What a side link may do: the one-shot commands widgets, controls and shortcuts send.
+    /// Replies go to the side link itself, and nothing the app's link set up is touched.
+    private func handleSide(_ message: Message, from session: Session) {
+        switch message {
+        case .ping(let timestamp):
+            session.send(.pong(timestamp: timestamp))
+        case .system(let action):
+            perform(action)
+        case .openURL(let link):
+            open(link)
+        case .clipboard(let part):
+            if let text = session.clipboard.add(part) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        case .apps(let request):
+            launcher.answer(request) { [weak session] messages in
+                for message in messages { session?.send(message) }
+            }
+        case .appAction(let action, let bundleID):
+            launcher.perform(action, bundleID: bundleID)
+        case .media, .key, .text:
+            injector.handle(message)
+        default:
+            break
+        }
+    }
+
     /// `version` is the phone's. The `welcome` carries the lower of the two: iPhone apps up to 0.3.1
     /// refuse any version but their own, and a newer phone learns from it which features this Mac has.
     private func activate(_ session: Session, as phone: PairedPhone, version: UInt8) {
         session.helloTimeout?.cancel()
         unauthenticated[ObjectIdentifier(session)] = nil
-
-        if let previous = active {
-            clearActive()
-            previous.sendAndClose(.disconnect(.replaced))
-        }
         session.phone = phone
+        session.version = min(Message.protocolVersion, version)
+        session.send(.welcome(protocolVersion: session.version, macID: pairing.macID, name: macName))
+
+        if let current = active, !current.isBrief, current.phone?.pairingID == phone.pairingID {
+            // The connected phone again: most likely a widget or shortcut, which says `brief` next.
+            // Until its first message, it doesn't take the Mac from the app.
+            undecided[ObjectIdentifier(session)] = session
+            session.briefTimeout = Task { [weak self, weak session] in
+                try? await Task.sleep(for: Self.briefTimeout)
+                guard !Task.isCancelled, let self, let session, self.undecided[ObjectIdentifier(session)] != nil else { return }
+                self.undecided[ObjectIdentifier(session)] = nil
+                self.takeOver(session)
+            }
+            return
+        }
+        takeOver(session)
+    }
+
+    /// Makes `session` the phone the Mac follows. A widget's link from the same phone carries on
+    /// beside it; any other link is told it was replaced.
+    private func takeOver(_ session: Session) {
+        if let previous = active, previous !== session {
+            clearActive()
+            if previous.isBrief, previous.phone?.pairingID == session.phone?.pairingID {
+                sides[ObjectIdentifier(previous)] = previous
+            } else {
+                previous.sendAndClose(.disconnect(.replaced))
+            }
+        }
         active = session
-        connectedPhone = phone
+        connectedPhone = session.phone
         notice = nil
         keepAwake.acquire(reason: "Couch Remote phone connected")
-        session.send(.welcome(protocolVersion: min(Message.protocolVersion, version), macID: pairing.macID, name: macName))
         pushStatus()
         log.info("Phone connected")
     }

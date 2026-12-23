@@ -30,6 +30,25 @@ final class AppLauncher {
         }
     }
 
+    /// Answers a one-off request (from a widget's link) straight to `reply`, without touching what
+    /// the app's link is watching: the installed list for `watch`, nothing for `stopWatching`.
+    func answer(_ request: AppsRequest, reply: @escaping ([Message]) -> Void) {
+        switch request {
+        case .watch:
+            Task {
+                let apps = await Task.detached(priority: .userInitiated) { Self.installedApps() }.value
+                if let messages = Self.dataMessages(.installed, MacApp.encodeList(apps)) { reply(messages) }
+            }
+        case .stopWatching:
+            break
+        case .icon(let bundleID):
+            if let png = icons[bundleID] ?? makeIcon(bundleID) {
+                icons[bundleID] = png
+                if let messages = Self.dataMessages(.icon, AppIconData.encode(bundleID: bundleID, png: png)) { reply(messages) }
+            }
+        }
+    }
+
     func perform(_ action: AppAction, bundleID: String) {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .filter { $0.activationPolicy == .regular }
@@ -111,10 +130,14 @@ final class AppLauncher {
     }
 
     private func sendData(_ kind: AppDataKind, _ bytes: [UInt8]) {
-        guard let messages = Message.appDataMessages(kind, bytes: bytes, transferID: .random(in: .min ... .max)) else {
+        guard let messages = Self.dataMessages(kind, bytes) else {
             return log.error("App data too large to send")
         }
         send(messages)
+    }
+
+    private static func dataMessages(_ kind: AppDataKind, _ bytes: [UInt8]) -> [Message]? {
+        Message.appDataMessages(kind, bytes: bytes, transferID: .random(in: .min ... .max))
     }
 
     /// Apps in the usual folders (and one folder down, for apps kept in their own folder), plus

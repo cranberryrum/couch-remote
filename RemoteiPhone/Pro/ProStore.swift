@@ -84,6 +84,9 @@ final class ProStore {
     private(set) var productsFailed = false
     /// Plans with a live entitlement from the App Store.
     private(set) var purchased: Set<Plan> = []
+    /// False until the App Store has answered once this launch. Until then `purchased` holds only
+    /// what was cached last time, so a `.free` answer may be wrong and nothing should act on it.
+    private(set) var entitlementsLoaded = false
     private(set) var trialStartedAt: Date?
     private(set) var isEarlySupporter = false
     private(set) var purchaseInFlight: Plan?
@@ -152,6 +155,8 @@ final class ProStore {
         static let debugOwned = "pro.debugOwned"
         #endif
         static let freeMac = "pro.freeMac"
+        /// The last plans the App Store confirmed, so Pro holds from the first frame of a launch.
+        static let owned = "pro.owned"
     }
 
     /// `hadPairedMacs`: whether this install already had Macs paired the first time a Pro build
@@ -164,6 +169,9 @@ final class ProStore {
             trialStartedAt = Date(timeIntervalSince1970: seconds)
         }
         isEarlySupporter = secrets.read(Keys.earlySupporter) != nil
+        if let data = secrets.read(Keys.owned) {
+            purchased = Set(String(decoding: data, as: UTF8.self).split(separator: ",").compactMap { Plan(rawValue: String($0)) })
+        }
         if secrets.read(Keys.evaluated) == nil {
             if hadPairedMacs && trialStartedAt == nil { markEarlySupporter() }
             try? secrets.write(Data("1".utf8), account: Keys.evaluated)
@@ -191,9 +199,11 @@ final class ProStore {
         // Prices load on their own: the original-download check can stall on a fresh install
         // (it talks to the App Store and may wait on the account), and the paywall needs a price.
         Task { await loadProducts() }
+        // Entitlements first: they're read locally and answer fast, and the original-download
+        // check can stall. Until they're in, a paying user would look free.
         Task {
-            await checkOriginalPurchase()
             await refreshEntitlements()
+            await checkOriginalPurchase()
         }
     }
 
@@ -255,6 +265,12 @@ final class ProStore {
             owned.insert(plan)
         }
         purchased = owned
+        entitlementsLoaded = true
+        if owned.isEmpty {
+            secrets.delete(Keys.owned)
+        } else {
+            try? secrets.write(Data(owned.map(\.rawValue).sorted().joined(separator: ",").utf8), account: Keys.owned)
+        }
     }
 
     /// The App Store records which build this Apple ID first downloaded. Before the paywall

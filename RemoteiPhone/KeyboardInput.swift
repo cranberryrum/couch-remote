@@ -26,6 +26,11 @@ struct KeyboardInputView: UIViewRepresentable {
 
         let field = KeyboardField()
         field.apply(theme)
+        coordinator.clickObserver = NotificationCenter.default.addObserver(
+            forName: .remoteClickSent, object: nil, queue: .main
+        ) { [weak coordinator] _ in
+            MainActor.assumeIsolated { coordinator?.commit() }
+        }
         field.delegate = coordinator
         field.addTarget(coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         field.onEmptyBackspace = { [weak coordinator] in coordinator?.emit(.backspace) }
@@ -47,6 +52,11 @@ struct KeyboardInputView: UIViewRepresentable {
         var onActivity: () -> Void = {}
         var onDone: () -> Void = {}
         weak var field: KeyboardField?
+        nonisolated(unsafe) var clickObserver: NSObjectProtocol?
+
+        deinit {
+            if let clickObserver { NotificationCenter.default.removeObserver(clickObserver) }
+        }
 
         private var accessory: AccessoryBar?
         private var previous = ""
@@ -72,9 +82,23 @@ struct KeyboardInputView: UIViewRepresentable {
             return bar
         }
 
+        /// Forgets the typed text without touching the Mac. Edits are mirrored as backspaces and
+        /// new text at the Mac's caret, which is only right while the caret sits at the end of what
+        /// was typed here; after an arrow key, Tab or a click it doesn't, and a later autocorrect
+        /// would delete and retype the wrong characters.
+        func commit() {
+            guard !previous.isEmpty || !(field?.text ?? "").isEmpty else { return }
+            // Ignore a pending autocorrect or dictation: there's no text to rewrite any more.
+            field?.unmarkText()
+            field?.text = ""
+            previous = ""
+        }
+
         /// A special key, with ⌘ applied once if it is latched.
         func emit(_ key: KeyCode) {
             onActivity()
+            // Backspace on an empty field keeps working at the caret; anything else may move it.
+            if key != .backspace { commit() }
             let modifiers: KeyModifiers = commandLatched ? .command : []
             commandLatched = false
             send(.key(key, modifiers: modifiers))

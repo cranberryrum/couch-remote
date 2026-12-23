@@ -326,6 +326,14 @@ final class RemoteClient {
 
     func send(_ message: Message) {
         guard isConnected, let connection else { return }
+        let message = message.adapted(toPeerVersion: macProtocolVersion)
+        switch message {
+        case .click, .button(_, .down):
+            // A click can move the Mac's caret, so the typing strip's copy of the text is stale.
+            NotificationCenter.default.post(name: .remoteClickSent, object: self)
+        default:
+            break
+        }
         connection.send(content: Data(Frame.encode(message)), completion: .contentProcessed { _ in })
     }
 
@@ -712,4 +720,9 @@ struct NearbyMac: Identifiable, Equatable {
 
     /// Setup on the Mac is done as far as the phone can tell.
     var isReady: Bool { accessibility != false }
+}
+
+extension Notification.Name {
+    /// Posted when a click goes to the Mac (its caret may have moved).
+    static let remoteClickSent = Notification.Name("RemoteClient.clickSent")
 }

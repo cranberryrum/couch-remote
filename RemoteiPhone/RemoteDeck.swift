@@ -286,7 +286,7 @@ struct DeckPages: View {
                 DeckKey(echo: "VOL +", firesOnPress: true, repeats: true, action: { client.send(.media(.volumeUp)) }) {
                     KeyIcon("speaker.wave.3.fill")
                 }
-                DeckKey(echo: "MUTE", action: { client.send(.key(.m)) }) {
+                DeckKey(echo: "MUTE", action: { client.send(.media(.mute)) }) {
                     KeyIcon("speaker.slash.fill")
                 }
                 DeckKey(echo: "KEYBOARD", action: { keyboardActive = true }) {
