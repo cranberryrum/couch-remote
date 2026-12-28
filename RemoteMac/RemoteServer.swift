@@ -22,6 +22,8 @@ final class RemoteServer {
     private(set) var pairingCode: String?
     /// Too many wrong codes in a row: codes are off until pairing is started again.
     private(set) var pairingCodeLocked = false
+    /// An iPhone typed the code and is about to connect with the invite it got for it.
+    var isPairingCodeUsed: Bool { pairing.pending != nil && pairingCode == nil && !pairingCodeLocked }
 
     var isClientConnected: Bool { connectedPhone != nil }
 
@@ -41,6 +43,7 @@ final class RemoteServer {
     @ObservationIgnored private weak var codeSession: Session?
     @ObservationIgnored private var codeFailures = 0
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var sleepObserver: NSObjectProtocol?
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private let injector = InputInjector()
     /// Joins clipboard text sent in parts; dropped with the phone's link.
@@ -121,6 +124,7 @@ final class RemoteServer {
     func setAccessibilityGranted(_ granted: Bool) {
         guard granted != accessibilityGranted else { return }
         accessibilityGranted = granted
+        pushStatus() // the connected phone says why nothing works, or that it works again
         refreshListener() // re-advertise with the new TXT record; connections are unaffected
     }
 
@@ -134,6 +138,14 @@ final class RemoteServer {
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshListener() }
+            }
+        }
+        if sleepObserver == nil {
+            // Lid closed or Sleep chosen: say so, or the phone takes it for a lost connection.
+            sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.disconnectActive(reason: .macSleeping) }
             }
         }
     }
@@ -243,7 +255,8 @@ final class RemoteServer {
     func pushStatus() {
         active?.send(.macStatus(MacStatus(
             sleepTimerRemaining: sleepTimer.remainingSeconds(),
-            updateAvailable: updateAvailable()
+            updateAvailable: updateAvailable(),
+            accessibility: accessibilityGranted
         )))
     }
 

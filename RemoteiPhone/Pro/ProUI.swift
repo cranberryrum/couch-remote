@@ -23,6 +23,11 @@ enum ProFeature: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// "sleepTimer" → "sleep_timer".
+    var analyticsName: String {
+        rawValue.reduce(into: "") { $0 += $1.isUppercase ? "_" + $1.lowercased() : String($1) }
+    }
+
     var symbol: String {
         switch self {
         case .macs: "laptopcomputer"
@@ -432,7 +437,7 @@ struct FeatureScene: View {
                     GridRow {
                         ForEach(0..<2, id: \.self) { column in
                             let i = row * 2 + column
-                            Image(systemName: ["playpause.fill", "forward.fill", "speaker.wave.1.fill", "speaker.wave.3.fill"][i])
+                            Image(systemName: ["playpause.fill", "forward.end.fill", "speaker.wave.1.fill", "speaker.wave.3.fill"][i])
                                 .font(.system(size: 15, weight: .semibold))
                                 .frame(width: 44, height: 34)
                                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(ink.opacity(0.6), lineWidth: 1))
@@ -602,6 +607,15 @@ enum PaywallContext: Identifiable, Equatable {
     case locked(ProFeature)
     /// First open after the trial ran out.
     case trialEnded
+
+    /// What opened the paywall, for the usage events.
+    var analytics: [String: Any] {
+        switch self {
+        case .browse: ["trigger": "browse"]
+        case .locked(let feature): ["trigger": "locked_feature", "feature": feature.analyticsName]
+        case .trialEnded: ["trigger": "trial_ended"]
+        }
+    }
 
     var id: String {
         switch self {

@@ -20,7 +20,9 @@ struct KeyboardInputView: UIViewRepresentable {
     func makeUIView(context: Context) -> KeyboardField {
         let coordinator = context.coordinator
         let binding = $isActive
-        coordinator.send = { [client] in client.send($0) }
+        coordinator.send = { [client] in client.send($0, evenIfLate: true) }
+        coordinator.isAnswering = { [client] in client.isAnswering }
+        coordinator.macKnows = { [client] in client.macKnows($0) }
         coordinator.onActivity = onActivity
         coordinator.onDone = { binding.wrappedValue = false }
 
@@ -49,6 +51,8 @@ struct KeyboardInputView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var send: (Message) -> Void = { _ in }
+        var isAnswering: () -> Bool = { true }
+        var macKnows: (KeyCode) -> Bool = { _ in true }
         var onActivity: () -> Void = {}
         var onDone: () -> Void = {}
         weak var field: KeyboardField?
@@ -64,9 +68,11 @@ struct KeyboardInputView: UIViewRepresentable {
             didSet { accessory?.setCommandLatched(commandLatched) }
         }
 
-        /// Only the letters the wire protocol can carry with ⌘.
-        private static let shortcutLetters: [Character: KeyCode] = [
-            "f": .f, "m": .m, "c": .c, "k": .k, "j": .j, "l": .l, "t": .t, "w": .w,
+        /// The keys ⌘ works with.
+        private static let shortcutKeys: [Character: KeyCode] = [
+            "a": .a, "b": .b, "c": .c, "d": .d, "e": .e, "f": .f, "g": .g, "h": .h, "i": .i, "j": .j, "k": .k,
+            "l": .l, "m": .m, "n": .n, "o": .o, "p": .p, "q": .q, "r": .r, "s": .s, "t": .t, "u": .u, "v": .v,
+            "w": .w, "x": .x, "y": .y, "z": .z, "=": .equal, "+": .equal, "-": .minus, "0": .zero, " ": .space,
         ]
 
         func makeAccessoryBar() -> AccessoryBar {
@@ -74,6 +80,8 @@ struct KeyboardInputView: UIViewRepresentable {
                 onKey: { [weak self] in self?.emit($0) },
                 onCommand: { [weak self] in
                     guard let self else { return }
+                    // Or the shortcut's key could autocorrect the word before it, and count as text.
+                    commit()
                     commandLatched.toggle()
                 },
                 onDone: { [weak self] in self?.field?.resignFirstResponder() }
@@ -92,11 +100,29 @@ struct KeyboardInputView: UIViewRepresentable {
             field?.unmarkText()
             field?.text = ""
             previous = ""
+            // Or the keyboard goes on suggesting words that start with what was just cleared. Next
+            // turn: it isn't listening while it's still inserting the key that led here.
+            Task { [weak field] in
+                guard let field else { return }
+                field.inputDelegate?.textWillChange(field)
+                field.inputDelegate?.textDidChange(field)
+            }
+        }
+
+        /// While the Mac isn't answering, nothing typed is sent: it would be lost, or land late and
+        /// perhaps in another field. The strip says so instead of looking as if it worked.
+        private func refuseIfNotConnected() -> Bool {
+            guard !isAnswering() else { return false }
+            commit()
+            commandLatched = false
+            field?.say(notConnectedEcho)
+            return true
         }
 
         /// A special key, with ⌘ applied once if it is latched.
         func emit(_ key: KeyCode) {
             onActivity()
+            if refuseIfNotConnected() { return }
             // Backspace on an empty field keeps working at the caret; anything else may move it.
             if key != .backspace { commit() }
             let modifiers: KeyModifiers = commandLatched ? .command : []
@@ -104,20 +130,40 @@ struct KeyboardInputView: UIViewRepresentable {
             send(.key(key, modifiers: modifiers))
         }
 
+        /// ⌘ with a typed character. It can change the Mac's text or caret, so what was typed here is
+        /// forgotten. One that can't be sent says so rather than waiting for the next letter.
+        private func shortcut(_ typed: Character) {
+            commit()
+            guard let key = Self.shortcutKeys[Character(typed.lowercased())] else {
+                commandLatched = false
+                field?.say("⌘ DOESN'T WORK WITH \(typed)")
+                return
+            }
+            guard macKnows(key) else {
+                commandLatched = false
+                field?.say("UPDATE THE MAC APP FOR ⌘\(typed.uppercased())")
+                return
+            }
+            emit(key)
+        }
+
         @objc func editingChanged(_ field: UITextField) {
             onActivity()
             let new = field.text ?? ""
             let old = previous
             guard new != old else { return }
+            if refuseIfNotConnected() { return }
 
-            // ⌘ + a letter is a shortcut, not text: send the key and keep the buffer unchanged.
-            if commandLatched, new.count == old.count + 1, new.hasPrefix(old), let typed = new.last {
-                field.text = old
-                if let key = Self.shortcutLetters[Character(typed.lowercased())] {
-                    commandLatched = false
-                    send(.key(key, modifiers: .command))
+            // ⌘ + a key is a shortcut, not text.
+            if commandLatched {
+                if new.count == old.count + 1, new.hasPrefix(old), let typed = new.last {
+                    return shortcut(typed)
                 }
-                return
+                if new.count == old.count - 1, old.hasPrefix(new) {
+                    commit()
+                    return emit(.backspace)
+                }
+                commandLatched = false // a whole word or dictation: that's text
             }
 
             let oldCharacters = Array(old)
@@ -133,10 +179,7 @@ struct KeyboardInputView: UIViewRepresentable {
         }
 
         func textFieldShouldReturn(_ field: UITextField) -> Bool {
-            onActivity()
-            send(.key(.return))
-            field.text = ""
-            previous = ""
+            emit(.return)
             return false // keep the keyboard up
         }
 
@@ -188,10 +231,31 @@ final class KeyboardField: UITextField {
         backgroundColor = UIColor(theme.glass)
         textColor = UIColor(theme.glassText)
         tintColor = theme.traceUIColor
+        dimColor = UIColor(theme.glassDim)
+        show("TYPE ON YOUR MAC", color: UIColor(theme.glassDim))
+    }
+
+    /// Something went wrong with a key: shown in the empty strip for a moment, and read by VoiceOver.
+    func say(_ text: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        UIAccessibility.post(notification: .announcement, argument: text.capitalized)
+        show(text, color: textColor ?? .white)
+        message?.cancel()
+        message = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, let color = self.dimColor else { return }
+            self.show("TYPE ON YOUR MAC", color: color)
+        }
+    }
+
+    private var message: Task<Void, Never>?
+    private var dimColor: UIColor?
+
+    private func show(_ text: String, color: UIColor) {
         attributedPlaceholder = NSAttributedString(
-            string: "TYPE ON YOUR MAC",
+            string: text,
             attributes: [
-                .foregroundColor: UIColor(theme.glassDim),
+                .foregroundColor: color,
                 .font: UIFont.monospacedSystemFont(ofSize: 12, weight: .medium),
                 .kern: 1.4,
             ]

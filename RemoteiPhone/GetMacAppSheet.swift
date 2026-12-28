@@ -37,10 +37,12 @@ struct GetMacAppSheet: View {
                             .frame(maxWidth: .infinity, minHeight: 56)
                     }
                     .buttonStyle(TapStyle(radius: Radius.card, prominent: true))
+                    .simultaneousGesture(TapGesture().onEnded { Analytics.capture(.macAppLinkSent, ["how": "share"]) })
 
                     Button {
                         UIPasteboard.general.string = MacAppDownload.url.absoluteString
                         copied = true
+                        Analytics.capture(.macAppLinkSent, ["how": "copy"])
                     } label: {
                         Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc")
                             .font(.subheadline.weight(.semibold))
@@ -106,6 +108,7 @@ extension View {
         sheet(isPresented: isPresented) {
             GetMacAppSheet()
                 .environment(\.theme, theme)
+                .onAppear { Analytics.capture(.macAppSheetOpened) }
                 .sheetDetents([.fraction(0.66), .large])
                 .presentationDragIndicator(.visible)
                 .sheetCorners()

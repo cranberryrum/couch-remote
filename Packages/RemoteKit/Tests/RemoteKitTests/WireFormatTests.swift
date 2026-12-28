@@ -97,6 +97,7 @@ private let samples: [Message] = [
         #expect(KeyCode.equal.rawValue == 17 && KeyCode.minus.rawValue == 18 && KeyCode.zero.rawValue == 19)
         #expect(KeyCode.w.rawValue == 16) // last value from before zoom was added
         #expect(KeyCode.v.rawValue == 20)
+        #expect(KeyCode.a.rawValue == 21 && KeyCode.z.rawValue == 37)
     }
 
     @Test func protocolVersionIsBumpedForAppendedValues() {
@@ -189,6 +190,20 @@ private let samples: [Message] = [
         #expect(try Message(payload: Message.macStatus(status).encoded()) == .macStatus(status))
         let none = MacStatus()
         #expect(try Message(payload: Message.macStatus(none).encoded()) == .macStatus(none))
+    }
+
+    @Test func macStatusSaysWhetherInputWorks() throws {
+        #expect(Message.macStatus(MacStatus(accessibility: false)).encoded() == [0x0A, 1, 3, 1, 0])
+        for status in [MacStatus(accessibility: true), MacStatus(sleepTimerRemaining: 5, updateAvailable: "0.5.0", accessibility: false)] {
+            #expect(try Message(payload: Message.macStatus(status).encoded()) == .macStatus(status))
+        }
+        // Macs up to 0.4.0 don't say: that must not read as "off".
+        guard case .macStatus(let old) = try Message(payload: [0x0A, 0]) else {
+            Issue.record("not a status")
+            return
+        }
+        #expect(old.accessibility == nil)
+        #expect(throws: WireError.invalidValue) { try Message(payload: [0x0A, 1, 3, 2, 0, 0]) }
     }
 
     // MARK: Messages from a newer peer
@@ -334,6 +349,40 @@ private let samples: [Message] = [
         }
         #expect(decoded.count == Message.maxSoundOutputs)
         #expect(throws: WireError.self) { try Message(payload: [0x17, 33]) }
+    }
+
+    @Test func longSoundListFitsInOneFrame() throws {
+        let long = (0..<32).map {
+            SoundOutput(id: UInt32($0), name: String(repeating: "é", count: 80), kind: .usb, isCurrent: $0 == 0)
+        }
+        var decoder = FrameDecoder()
+        decoder.append(Frame.encode(.soundOutputs(long)))
+        guard case .soundOutputs(let kept) = try decoder.next() else {
+            Issue.record("not a sound list")
+            return
+        }
+        #expect(kept.count == 8) // (1024 - 2) / (7 + 120)
+        #expect(kept.first?.isCurrent == true)
+    }
+
+    /// Macs up to 0.4.0 don't cut the list: the iPhone app has to take the longest they can send.
+    @Test func phoneAcceptsTheLongSoundListOfAnOlderMac() throws {
+        let name = [UInt8](repeating: 0x41, count: 120)
+        var payload: [UInt8] = [0x17, 32]
+        for id in 0..<32 { payload += [0, 0, 0, UInt8(id), 0, 0, 120] + name }
+        let frame = [0, 0, UInt8(payload.count >> 8), UInt8(payload.count & 0xFF)] + payload
+
+        var phone = FrameDecoder(maxPayloadLength: Frame.maxPayloadLengthFromMac)
+        phone.append(frame)
+        guard case .soundOutputs(let outputs) = try phone.next() else {
+            Issue.record("not a sound list")
+            return
+        }
+        #expect(outputs.count == 32)
+
+        var other = FrameDecoder()
+        other.append(frame)
+        #expect(throws: WireError.frameTooLarge(payload.count)) { try other.next() }
     }
 
     @Test func pointerMessagesEncodeAsDocumented() {

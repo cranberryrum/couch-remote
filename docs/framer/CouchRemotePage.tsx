@@ -207,7 +207,7 @@ export default function CouchRemotePage(props: Props) {
                     <p className="cr-text cr-gap">
                         every connection is encrypted with no plaintext fallback, and the phone has to prove which pairing it
                         is before the Mac lets it take over, so a half-open connection can never kick out the phone you're
-                        actually holding. no accounts, no servers, no tracking.
+                        actually holding. no accounts, no servers in between, no ads.
                     </p>
                 </section>
 

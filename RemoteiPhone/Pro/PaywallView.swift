@@ -26,6 +26,10 @@ struct PaywallView: View {
     /// The feature the live remote is playing: the one you tapped, if you tapped a locked one.
     @State private var scene: Int
     @State private var held: Bool
+    // For the usage events.
+    @State private var openedAt = ContinuousClock.now
+    @State private var featuresViewed = 0
+    @State private var offered = false
 
     init(context: PaywallContext, onDecline: @escaping () -> Void = {}) {
         self.context = context
@@ -76,6 +80,34 @@ struct PaywallView: View {
         .task {
             try? await Task.sleep(for: .milliseconds(60))
             shown = true
+        }
+        .onAppear {
+            // Pro already: this is the plan page, not an offer.
+            guard !offered, !store.access.isPaidOrGifted else { return }
+            offered = true
+            openedAt = .now
+            Analytics.capture(.paywallShown, context.analytics)
+        }
+        .onDisappear {
+            guard offered else { return }
+            offered = false
+            var properties = context.analytics
+            properties["seconds"] = Analytics.seconds(since: openedAt)
+            properties["features_viewed"] = featuresViewed
+            properties["last_feature"] = ProFeature.demoOrder[scene].analyticsName
+            properties["bought"] = store.access.isPaidOrGifted
+            Analytics.capture(.paywallClosed, properties)
+        }
+        .onChange(of: scene) { _, now in
+            // `held` is set by a person's swipe or arrow, and cleared before the demo moves on by itself.
+            guard held else { return }
+            featuresViewed += 1
+            var properties = context.analytics
+            properties["viewed"] = ProFeature.demoOrder[now].analyticsName
+            Analytics.capture(.paywallFeatureViewed, properties)
+        }
+        .onChange(of: store.productsFailed, initial: true) { _, failed in
+            if failed { Analytics.captureOncePerLaunch(.paywallPriceFailed) }
         }
         .alert(
             "Couldn't complete that",
@@ -178,7 +210,7 @@ struct PaywallView: View {
                     // Set first: the purchase unlocks Pro before it returns, and the
                     // "owned" page mustn't flash up behind the closing paywall.
                     justBought = true
-                    if await store.purchase(selected) {
+                    if await store.purchase(selected, from: context) {
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                         // The paywall steps aside for a thank-you sheet (queued, so it
                         // rises once the paywall has gone).

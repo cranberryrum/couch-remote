@@ -57,7 +57,7 @@ struct RootView: View {
 }
 
 /// Pairing links opened from outside the app (the Camera app scanning the Mac's QR code).
-/// Same rule as "Pair another Mac": on the free plan, a second Mac is Pro. Re-pairing a Mac
+/// Same rule as "Pair another Mac": on the free plan, a new Mac replaces the old one. Re-pairing a Mac
 /// that's already listed is always allowed.
 ///
 /// Also the widgets' links: `couchremote://remote?mac=…` opens the remote on that Mac (or the
@@ -70,27 +70,42 @@ private struct PairingLinks: ViewModifier {
     /// A first Mac scanned with the Camera app: that skips the setup screen and its trial notice,
     /// so the same notice is shown here before pairing starts the trial.
     @State private var firstPairing: URL?
+    /// Free plan: a new Mac scanned with the Camera app, and the Mac it would replace.
+    @State private var replacement: URL?
+    @State private var askingToReplace: PairedMac?
 
     func body(content: Content) -> some View {
         content
         .alert("Pair with this Mac?", isPresented: Binding(get: { firstPairing != nil }, set: { if !$0 { firstPairing = nil } }), presenting: firstPairing) { url in
-            Button("Pair") { client.handle(url: url) }
+            Button("Pair") { client.handle(url: url, method: "camera_app") }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text(store.trialNotice)
         }
+        .replaceMacAlert($askingToReplace) { old in
+            if let replacement { client.handle(url: replacement, method: "camera_app", replacing: old.macID) }
+        }
         .onOpenURL { url in
+            let target: String = if PairingInvite(url: url) != nil { "pairing" } else {
+                switch url.host {
+                case "remote": "remote"
+                case "pro": "pro"
+                default: "other"
+                }
+            }
+            Analytics.capture(.linkOpened, ["target": target])
             if url.scheme == "couchremote", url.host == "remote" {
                 openRemote(url)
             } else if url.scheme == "couchremote", url.host == "pro" {
                 presentPro(.paywall(.locked(.widgets)))
-            } else if let invite = PairingInvite(url: url), !store.isUnlocked,
-               !client.pairedMacs.isEmpty, client.mac(invite.macID) == nil {
-                presentPro(.paywall(.locked(.macs)))
+            } else if let invite = PairingInvite(url: url), client.mac(invite.macID) == nil,
+                      let old = store.macToReplace(among: client.pairedMacs) {
+                replacement = url
+                askingToReplace = old
             } else if PairingInvite(url: url) != nil, store.access == .trialNotStarted {
                 firstPairing = url
             } else {
-                client.handle(url: url)
+                client.handle(url: url, method: "camera_app")
             }
         }
     }
@@ -380,6 +395,8 @@ private struct ProLifecycle: ViewModifier {
         content
             .onChange(of: client.isConnected) { _, connected in
                 guard connected, store.startTrialIfNeeded() else { return }
+                Analytics.plan = store.access.analyticsName
+                Analytics.capture(.trialStarted)
                 Task {
                     // Let the remote's crossfade land first.
                     try? await Task.sleep(for: .milliseconds(700))
@@ -389,9 +406,14 @@ private struct ProLifecycle: ViewModifier {
             .onChange(of: moment, initial: true) { _, now in
                 // Night mode is Pro: drop back to the day palette when it locks.
                 if now == .free, night { night = false }
+                if now != .loading { Analytics.plan = store.access.analyticsName }
                 showPendingMoment()
             }
             .onChange(of: inSession) { _, _ in showPendingMoment() }
+            .onChange(of: night) { _, on in
+                // Not when it switches itself off as Pro ends.
+                if store.isUnlocked { Analytics.capture(.nightModeChanged, ["on": on]) }
+            }
     }
 
     private func showPendingMoment() {

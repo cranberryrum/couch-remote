@@ -8,6 +8,7 @@ struct AppsSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var notConnected = false
 
     private var model: MacAppsModel { client.apps }
 
@@ -56,6 +57,9 @@ struct AppsSheet: View {
             }
         }
         .tint(theme.foreground)
+        .alert("Not connected", isPresented: $notConnected) {} message: {
+            Text("\(client.activeMac?.displayName ?? "Your Mac") isn't answering. Try again in a moment.")
+        }
         .onAppear { model.watch() }
         .onDisappear { model.unwatch() }
     }
@@ -73,12 +77,22 @@ struct AppsSheet: View {
             .foregroundStyle(theme.secondary)
     }
 
+    /// False, with an alert, when the Mac isn't answering.
+    @discardableResult
+    private func perform(_ action: AppAction, _ app: MacApp) -> Bool {
+        guard client.isAnswering else {
+            notConnected = true
+            return false
+        }
+        model.perform(action, app)
+        return true
+    }
+
     /// `running` is the app's running state, if it's open.
     private func row(_ app: MacApp, running: MacApp?) -> some View {
         Button {
             Haptics.keyDown()
-            model.perform(.open, app)
-            dismiss()
+            if perform(.open, app) { dismiss() }
         } label: {
             HStack(spacing: 12) {
                 AppIconView(image: model.icons[app.bundleID], size: 34)
@@ -98,18 +112,18 @@ struct AppsSheet: View {
         .listRowBackground(theme.surface)
         .onAppear { model.needIcon(app.bundleID) }
         .contextMenu {
-            Button("Open", systemImage: "arrow.up.forward.app") { model.perform(.open, app) }
+            Button("Open", systemImage: "arrow.up.forward.app") { perform(.open, app) }
             if running != nil {
-                Button("Hide", systemImage: "eye.slash") { model.perform(.hide, app) }
-                Button("Quit", systemImage: "xmark.circle", role: .destructive) { model.perform(.quit, app) }
+                Button("Hide", systemImage: "eye.slash") { perform(.hide, app) }
+                Button("Quit", systemImage: "xmark.circle", role: .destructive) { perform(.quit, app) }
             }
         }
         .swipeActions(edge: .trailing) {
             if running != nil {
                 // The sheet's tint would otherwise paint Quit black.
-                Button("Quit", role: .destructive) { model.perform(.quit, app) }
+                Button("Quit", role: .destructive) { perform(.quit, app) }
                     .tint(.red)
-                Button("Hide") { model.perform(.hide, app) }
+                Button("Hide") { perform(.hide, app) }
                     .tint(.gray)
             }
         }

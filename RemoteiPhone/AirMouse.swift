@@ -79,7 +79,7 @@ final class AirPadUIView: UIView {
     // MARK: Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        let count = event?.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? touches.count
+        let count = fingersDown(event)
         if maxTouches == 0 {
             touchStart = touches.first?.timestamp ?? CACurrentMediaTime()
             lockOn.prepare()
@@ -99,9 +99,13 @@ final class AirPadUIView: UIView {
         finish(event, cancelled: true)
     }
 
+    /// Fingers on the glass. `allTouches` would also count ones holding a key elsewhere.
+    private func fingersDown(_ event: UIEvent?) -> Int {
+        event?.touches(for: self)?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? 0
+    }
+
     private func finish(_ event: UIEvent?, cancelled: Bool) {
-        let stillDown = event?.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
-        guard !stillDown else { return }
+        guard fingersDown(event) == 0 else { return }
         holdTimer?.invalidate()
         holdTimer = nil
         if !isPointing, !cancelled { tap(at: CACurrentMediaTime()) }
@@ -164,8 +168,14 @@ final class AirPadUIView: UIView {
         // counterclockwise seen from above, which is "left".
         let gravityLength = max(sqrt(g.x * g.x + g.y * g.y + g.z * g.z), 0.0001)
         let yaw = -(rate.x * g.x + rate.y * g.y + rate.z * g.z) / gravityLength
-        // Tilting the top of the phone up or down: turning about the phone's own left-right axis.
-        let pitch = rate.x
+        // Tilting the top of the screen up or down: turning about the screen's left-right axis, which
+        // is the device's own only when it's held upright (an iPad can be held any way round).
+        let pitch: Double = switch window?.windowScene?.effectiveGeometry.interfaceOrientation {
+        case .landscapeLeft: rate.y
+        case .landscapeRight: -rate.y
+        case .portraitUpsideDown: -rate.x
+        default: rate.x
+        }
 
         let dx = -Self.shaped(yaw)
         let dy = -Self.shaped(pitch)

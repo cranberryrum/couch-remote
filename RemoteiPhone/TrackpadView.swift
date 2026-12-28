@@ -10,6 +10,7 @@ struct TrackpadView: UIViewRepresentable {
     func makeUIView(context: Context) -> TrackpadUIView {
         let view = TrackpadUIView()
         view.send = { [client] message in client.send(message) }
+        view.used = { [client] gesture in client.usage?.used(gesture, .gesture) }
         view.trace.color = traceColor
         return view
     }
@@ -153,6 +154,8 @@ final class TouchTraceView: UIView {
 /// - 4+ fingers are ignored.
 final class TrackpadUIView: UIView {
     var send: (Message) -> Void = { _ in }
+    /// Names a gesture for the usage events, where `send` only shows the keys it became.
+    var used: (String) -> Void = { _ in }
     let trace = TouchTraceView()
 
     private enum Mode {
@@ -220,9 +223,26 @@ final class TrackpadUIView: UIView {
         trace.frame = bounds
         trace.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(trace)
+        // While the link is still up: after it, there's nobody to tell.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(settle), name: UIApplication.willResignActiveNotification, object: nil
+        )
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Ends whatever is under way on the Mac (a glide, a drag, a scroll) when the trackpad goes away.
+    @objc private func settle() {
+        stopMomentum()
+        endDragIfNeeded()
+        endScroll(at: 0, glides: false)
+        pendingMove = .zero
+        if mode != .idle { mode = .spent }
+        if window == nil {
+            touchStarts.removeAll()
+            mode = .idle
+        }
+    }
 
     // MARK: Display link
 
@@ -230,7 +250,7 @@ final class TrackpadUIView: UIView {
         super.didMoveToWindow()
         displayLink?.invalidate()
         displayLink = nil
-        guard window != nil else { return }
+        guard window != nil else { return settle() }
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
@@ -290,7 +310,7 @@ final class TrackpadUIView: UIView {
         case 3 where !isDragging && [.pointer, .scroll, .pinch].contains(mode):
             // Fingers rarely land together, so a third finger can turn a fresh two-finger touch
             // into a swipe. Anything the first two already started is wrapped up first.
-            if mode == .scroll { endScroll(at: touches.first?.timestamp ?? 0) }
+            if mode == .scroll { endScroll(at: touches.first?.timestamp ?? 0, glides: false) }
             heldBackScroll = .zero
             heldBackPointer = .zero
             pendingMove = .zero
@@ -301,7 +321,7 @@ final class TrackpadUIView: UIView {
             mode = .swipe
         default:
             endDragIfNeeded()
-            if mode == .scroll { endScroll(at: touches.first?.timestamp ?? 0) }
+            if mode == .scroll { endScroll(at: touches.first?.timestamp ?? 0, glides: false) }
             mode = .spent
         }
     }
@@ -342,7 +362,9 @@ final class TrackpadUIView: UIView {
                 if maxTravel > Tuning.tapSlop {
                     pointerEngaged = true
                     if dragCandidate && maxTouches == 1 { beginDrag() }
-                    add(accelerated(heldBackPointer, dt: dt), to: &pendingMove)
+                    // It built up since the touch began, not in this one frame: timing it by the frame
+                    // would make a slow start look fast, and the pointer hop.
+                    add(accelerated(heldBackPointer, dt: touch.timestamp - sessionStart), to: &pendingMove)
                     heldBackPointer = .zero
                 }
             }
@@ -407,7 +429,7 @@ final class TrackpadUIView: UIView {
         }
 
         if mode == .scroll && touchStarts.count < 2 {
-            endScroll(at: endTime)
+            endScroll(at: endTime, glides: !cancelled)
             mode = .spent
         }
         if mode == .pinch && touchStarts.count < 2 {
@@ -471,6 +493,7 @@ final class TrackpadUIView: UIView {
         let steps = pinchSteps.add(Double(spread - pinchLastSpread))
         pinchLastSpread = spread
         guard steps != 0 else { return }
+        used("pinch")
         for _ in 0..<abs(steps) {
             send(.key(steps > 0 ? .equal : .minus, modifiers: .command))
         }
@@ -489,6 +512,7 @@ final class TrackpadUIView: UIView {
         case .right: .arrowLeft
         }
         send(.key(key, modifiers: .control))
+        used("three_finger_swipe")
         swipeHaptic.impactOccurred()
     }
 
@@ -560,7 +584,8 @@ final class TrackpadUIView: UIView {
         pendingScroll = .zero
     }
 
-    private func endScroll(at time: TimeInterval) {
+    /// `glides`: false when another gesture takes over, so the page doesn't run on under it.
+    private func endScroll(at time: TimeInterval, glides: Bool) {
         guard scrollBegan else { return }
         flushScroll()
         send(.scroll(dx: 0, dy: 0, phase: .ended))
@@ -568,6 +593,7 @@ final class TrackpadUIView: UIView {
 
         // Release velocity over the last 100 ms of finger motion.
         let window: TimeInterval = 0.1
+        guard glides else { return scrollSamples.removeAll() }
         var sum = CGVector.zero
         for sample in scrollSamples where time - sample.time <= window { add(sample.delta, to: &sum) }
         scrollSamples.removeAll()

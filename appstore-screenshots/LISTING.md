@@ -37,10 +37,10 @@ No spaces after commas. No words already in the name or subtitle (remote, keyboa
 mouse, media, keys, couch). No other companies' brands: Netflix and YouTube are trademarks, and
 Guideline 2.3.7 can get a build rejected for them.
 
-## Promotional text (170 max): 152
+## Promotional text (170 max): 139
 
 ```
-Pause, skip and turn it up without leaving the couch. Your iPhone becomes a remote, keyboard and trackpad for your Mac. No account, no ads, no tracking.
+Pause, skip and turn it up without leaving the couch. Your iPhone becomes a remote, keyboard and trackpad for your Mac. No account, no ads.
 ```
 
 ## Description
@@ -74,7 +74,7 @@ Everything is free for 7 days from your first connection. After that, Pro is a o
 Control Center controls need iOS 18 or later.
 
 PRIVATE BY DESIGN
-Pair once by scanning a QR code on your Mac, or by typing a 6-digit code. After that your iPhone and Mac talk directly over your own Wi-Fi, encrypted with a key only the two of them share. No account, no ads, no tracking.
+Pair once by scanning a QR code on your Mac, or by typing a 6-digit code. After that your iPhone and Mac talk directly over your own Wi-Fi, encrypted with a key only the two of them share. No account, no ads.
 
 SET UP IN A MINUTE
 Couch Remote needs its small free companion app on your Mac:
@@ -128,7 +128,13 @@ For the new features, update the Mac app to 0.4.0.
   Functionality (to reply about the request). Optional: tick "users can choose not to provide it" if asked.
 - **User Content → Other User Content:** collected, linked to the user, not used for tracking. Purpose: App
   Functionality.
+- **Usage Data → Product Interaction** and **Other Usage Data:** collected, linked to the user, not
+  used for tracking. Purpose: Analytics (events to PostHog; see `docs/ANALYTICS.md`). Linked because
+  PostHog stores each event with an IP address and a lasting random ID.
+- **Purchases → Purchase History:** the same answers (whether the person has Pro, and purchase events).
 - Everything else: not collected.
+
+Publish these answers and the new PRIVACY.md before the first build with analytics goes live.
 
 ## Feature requests in CloudKit (one-time setup)
 
@@ -196,7 +202,8 @@ anything starts. It begins on the first connection to a Mac and needs no payment
 the trackpad, keyboard and media keys keep working on one Mac; the Pro page offers the purchase
 and "Continue free".
 
-No account and no server: the phone talks only to the Mac, directly over the local network.
+No account and no server: the phone controls the Mac directly over the local network. The app also sends
+usage events to PostHog; the switch is in My Macs → the info button → Privacy.
 
 "Request a feature" (My Macs → the info button → Request a feature) sends the idea to the
 developer through the app's CloudKit public database; it is never shown to other users.

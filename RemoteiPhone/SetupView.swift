@@ -30,6 +30,13 @@ struct SetupView: View {
             }
         }
         var isReady: Bool { if case .ready = self { true } else { false } }
+        var analyticsName: String {
+            switch self {
+            case .looking: "looking"
+            case .needsAccess: "needs_access"
+            case .ready: "ready"
+            }
+        }
     }
 
     /// The Mac furthest along wins, so a second Mac halfway through setup doesn't hide a ready one.
@@ -55,9 +62,13 @@ struct SetupView: View {
             keys(stage)
         }
         .animation(Motion.standard, value: stage)
+        .onChange(of: stage.analyticsName, initial: true) { _, name in
+            Analytics.captureOncePerLaunch(.setupStageReached, ["stage": name])
+        }
         .sheet(isPresented: $showHelp) {
             SetupHelpSheet()
                 .environment(\.theme, theme)
+                .onAppear { Analytics.capture(.setupHelpOpened) }
         }
     }
 

@@ -1,10 +1,14 @@
 /// Length-prefixed framing: `[length: u32 big-endian][payload]`.
 public enum Frame {
-    /// Anything larger is treated as a corrupt stream, not buffered.
+    /// The most either app sends. A receiver treats anything larger as a corrupt stream, not buffered.
     public static let maxPayloadLength = 1024
+    /// What the iPhone app accepts: Macs up to 0.4.0 could send a sound-output list longer than
+    /// `maxPayloadLength` (at most 4066 bytes).
+    public static let maxPayloadLengthFromMac = 4096
 
     public static func encode(_ message: Message) -> [UInt8] {
         let payload = message.encoded()
+        assert(payload.count <= maxPayloadLength, "The other app would drop the link over this message")
         let length = UInt32(payload.count)
         var out: [UInt8] = []
         out.reserveCapacity(4 + payload.count)
@@ -22,8 +26,11 @@ public enum Frame {
 public struct FrameDecoder: Sendable {
     private var buffer: [UInt8] = []
     private var readIndex = 0
+    private let maxPayloadLength: Int
 
-    public init() {}
+    public init(maxPayloadLength: Int = Frame.maxPayloadLength) {
+        self.maxPayloadLength = maxPayloadLength
+    }
 
     public mutating func append(_ bytes: [UInt8]) {
         buffer.append(contentsOf: bytes)
@@ -41,7 +48,7 @@ public struct FrameDecoder: Sendable {
             var length = 0
             for i in 0..<4 { length = (length << 8) | Int(buffer[readIndex + i]) }
             guard length > 0 else { throw .emptyFrame }
-            guard length <= Frame.maxPayloadLength else { throw .frameTooLarge(length) }
+            guard length <= maxPayloadLength else { throw .frameTooLarge(length) }
             guard available >= 4 + length else { return needMoreBytes() }
 
             let start = readIndex + 4

@@ -7,6 +7,7 @@ struct AboutSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
     @State private var showRequest = false
+    @State private var sharesUsage = Analytics.isOn
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -50,6 +51,7 @@ struct AboutSheet: View {
                     ShareLink(item: Creator.iPhoneAppStore) {
                         row("square.and.arrow.up", "Share the app", "")
                     }
+                    .simultaneousGesture(TapGesture().onEnded { Analytics.capture(.aboutLinkTapped, ["link": "share_app"]) })
                     RowDivider()
                     Button { showRequest = true } label: {
                         row("lightbulb", "Request a feature", "", chevron: true)
@@ -59,11 +61,32 @@ struct AboutSheet: View {
                 }
                 .reveal(shown, order: 3, reduceMotion: reduceMotion)
 
+                Shelf("Privacy") {
+                    Card {
+                        Toggle(isOn: $sharesUsage) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Share usage data")
+                                    .font(.body)
+                                    .foregroundStyle(theme.foreground)
+                                Text("Which features get used and what fails. Includes your IP address. Never what you type, or any names.")
+                                    .font(.footnote)
+                                    .foregroundStyle(theme.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .tint(theme.accent)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .onChange(of: sharesUsage) { _, on in Analytics.isOn = on }
+                    }
+                }
+                .reveal(shown, order: 4, reduceMotion: reduceMotion)
+
                 Text(version)
                     .font(.footnote)
                     .foregroundStyle(theme.secondary)
                     .padding(.horizontal, 4)
-                    .reveal(shown, order: 4, reduceMotion: reduceMotion)
+                    .reveal(shown, order: 5, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 28)
@@ -79,6 +102,18 @@ struct AboutSheet: View {
                 .presentationBackground(theme.sheetBackground)
                 .preferredColorScheme(theme.colorScheme)
         }
+        .onAppear { Analytics.capture(.aboutOpened) }
+        .environment(\.openURL, OpenURLAction { url in
+            let link = switch url {
+            case Creator.website: "website"
+            case Creator.twitter: "x"
+            case Creator.sourceCode: "source_code"
+            case Creator.iPhoneAppReview: "rate"
+            default: "other"
+            }
+            Analytics.capture(.aboutLinkTapped, ["link": link])
+            return .systemAction
+        })
         .task {
             // Let the sheet's own slide-in start first, then bring the content in behind it.
             try? await Task.sleep(for: .milliseconds(50))

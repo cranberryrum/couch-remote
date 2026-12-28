@@ -63,6 +63,7 @@ final class MacAppsModel {
 
     func perform(_ action: AppAction, _ app: MacApp) {
         send(.appAction(action, bundleID: app.bundleID))
+        Analytics.capture(.macAppAction, ["action": String(describing: action)])
     }
 
     func receive(_ part: AppDataPart) {

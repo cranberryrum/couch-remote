@@ -61,6 +61,30 @@ public enum KeyCode: UInt8, Sendable, CaseIterable {
     case zero = 19
     /// ⌘V after `clipboard`: "Paste on Mac" (protocol 4).
     case v = 20
+    // The rest of the alphabet, for ⌘ shortcuts from the keyboard (protocol 5).
+    case a = 21
+    case b = 22
+    case d = 23
+    case e = 24
+    case g = 25
+    case h = 26
+    case i = 27
+    case n = 28
+    case o = 29
+    case p = 30
+    case q = 31
+    case r = 32
+    case s = 33
+    case u = 34
+    case x = 35
+    case y = 36
+    case z = 37
+
+    /// The first protocol version whose Mac app knows this key. An older one skips it without a word.
+    public var minimumPeerVersion: UInt8 {
+        if rawValue >= KeyCode.a.rawValue { return 5 }
+        return self == .v ? 4 : 3
+    }
 }
 
 public struct KeyModifiers: OptionSet, Sendable, Hashable {
@@ -165,10 +189,14 @@ public struct MacStatus: Sendable, Equatable {
     /// The version of a newer Mac app that is ready to download, or nil when the Mac is up to date
     /// (or hasn't checked). The phone shows it, because that's the screen people are looking at.
     public var updateAvailable: String?
+    /// Whether the Mac app has the Accessibility permission. Without it the Mac ignores every click
+    /// and key. Nil from Macs up to 0.4.0, which don't say.
+    public var accessibility: Bool?
 
-    public init(sleepTimerRemaining: Int? = nil, updateAvailable: String? = nil) {
+    public init(sleepTimerRemaining: Int? = nil, updateAvailable: String? = nil, accessibility: Bool? = nil) {
         self.sleepTimerRemaining = sleepTimerRemaining
         self.updateAvailable = updateAvailable
+        self.accessibility = accessibility
     }
 }
 
@@ -218,7 +246,8 @@ public enum Message: Sendable, Equatable {
     case pointer(PointerCommand)
     /// Phone → Mac: list or switch sound outputs. Protocol 4.
     case sound(SoundCommand)
-    /// Mac → phone: every sound output, at most `maxSoundOutputs`. Protocol 4.
+    /// Mac → phone: the sound outputs, current first: as many as fit in one frame, at most
+    /// `maxSoundOutputs`. Protocol 4.
     case soundOutputs([SoundOutput])
     /// Phone → Mac, right after `hello` (protocol 5): this link is a widget, control or shortcut
     /// that sends a command or two and closes. It runs beside the phone app's own link instead of
@@ -264,6 +293,14 @@ extension Message {
             return .key(.m, modifiers: [])
         }
         return self
+    }
+
+    /// The Mac acts on this by making clicks and key presses, which needs its Accessibility permission.
+    public var needsAccessibility: Bool {
+        switch self {
+        case .move, .button, .click, .scroll, .media, .key, .text: true
+        default: false
+        }
     }
 
     /// Pointer sizes in tenths: 1× (the Mac's own) to 4× (macOS's largest).

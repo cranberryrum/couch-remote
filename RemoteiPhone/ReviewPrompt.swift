@@ -38,6 +38,7 @@ private struct ReviewPrompt: ViewModifier {
                 // Let the crossfade back to My Macs finish before the system sheet appears.
                 try? await Task.sleep(for: .seconds(1))
                 requestReview()
+                Analytics.capture(.reviewPromptRequested, ["good_sessions": goodSessions])
             }
         }
     }

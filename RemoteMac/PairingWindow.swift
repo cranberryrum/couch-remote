@@ -5,12 +5,14 @@ import SwiftUI
 /// An AppKit-owned window: SwiftUI `Window` scenes auto-open at launch, which a
 /// menu-bar-only app must not do.
 @MainActor
-final class PairingWindowController {
+final class PairingWindowController: NSObject, NSWindowDelegate {
     static let shared = PairingWindowController()
 
     private var window: NSWindow?
+    private weak var model: AppModel?
 
     func show(model: AppModel) {
+        self.model = model
         if window == nil {
             let hosting = NSHostingController(rootView: PairingView(model: model, close: { [weak self] in self?.close() }))
             let window = NSWindow(contentViewController: hosting)
@@ -18,6 +20,7 @@ final class PairingWindowController {
             window.styleMask = [.titled, .closable]
             window.adoptCouchRemoteLook()
             window.isReleasedWhenClosed = false
+            window.delegate = self
             self.window = window
         }
         window?.center()
@@ -28,6 +31,13 @@ final class PairingWindowController {
     func close() {
         window?.close()
     }
+
+    /// However it's closed, a code nobody can see any more stops working. Not once an iPhone has
+    /// typed it: that one is about to connect with it.
+    func windowWillClose(_ notification: Notification) {
+        guard let model, model.pairing.pending != nil, !model.server.isPairingCodeUsed else { return }
+        model.cancelPairing()
+    }
 }
 
 struct PairingView: View {
@@ -37,7 +47,7 @@ struct PairingView: View {
     var body: some View {
         let pairing = model.pairing
         let state: PairingContent.State = if let pending = pairing.pending {
-            .code(url: pending.invite.url.absoluteString, digits: model.server.pairingCode, expiresAt: pending.expiresAt)
+            .code(url: pending.invite.url.absoluteString, digits: model.server.pairingCode, isUsed: model.server.isPairingCodeUsed, expiresAt: pending.expiresAt)
         } else if let name = pairing.lastPairedPhoneName {
             .paired(name)
         } else {
@@ -53,8 +63,9 @@ struct PairingView: View {
 /// The pairing window's look, apart from the model (so it can be previewed and snapshotted).
 struct PairingContent: View {
     enum State {
-        /// `digits` is the 6-digit fallback code, or nil once too many wrong codes locked it.
-        case code(url: String, digits: String?, expiresAt: Date)
+        /// `digits` is the 6-digit fallback code, or nil once an iPhone has typed it (`isUsed`) or
+        /// too many wrong codes locked it.
+        case code(url: String, digits: String?, isUsed: Bool = false, expiresAt: Date)
         case paired(String)
         case expired
     }
@@ -79,7 +90,7 @@ struct PairingContent: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 18) {
                 switch state {
-                case .code(let url, let digits, let expiresAt): code(url, digits, expiresAt)
+                case .code(let url, let digits, let isUsed, let expiresAt): code(url, digits, isUsed, expiresAt)
                 case .paired(let name): paired(name)
                 case .expired: expired
                 }
@@ -91,7 +102,7 @@ struct PairingContent: View {
 
         // MARK: Showing the code
 
-        private func code(_ url: String, _ digits: String?, _ expiresAt: Date) -> some View {
+        private func code(_ url: String, _ digits: String?, _ isUsed: Bool, _ expiresAt: Date) -> some View {
             Group {
                 GlassDisplay(height: 300) {
                     VStack(spacing: 0) {
@@ -133,7 +144,7 @@ struct PairingContent: View {
                 .padding(.horizontal, 4)
 
                 MacShelf("No camera? Type this code instead") {
-                    TypedCode(digits: digits)
+                    TypedCode(digits: digits, isUsed: isUsed)
                 }
 
                 Spacer(minLength: 0)
@@ -194,6 +205,8 @@ struct PairingContent: View {
             }
             .task {
                 try? await Task.sleep(for: .seconds(1.8))
+                // Cancelled: a new code is showing in this window already.
+                guard !Task.isCancelled else { return }
                 close()
             }
         }
@@ -246,6 +259,7 @@ struct PairingContent: View {
 /// attempt retires it, so the change is noticed without being alarming.
 private struct TypedCode: View {
     let digits: String?
+    let isUsed: Bool
     @Environment(\.macTheme) private var theme
 
     var body: some View {
@@ -259,7 +273,7 @@ private struct TypedCode: View {
                     .textSelection(.enabled)
                     .accessibilityLabel("Pairing code \(digits.map(String.init).joined(separator: " "))")
             } else {
-                Text("Too many wrong codes. Cancel and pair again for a new one.")
+                Text(isUsed ? "Connecting to your iPhone…" : "Too many wrong codes. Cancel and pair again for a new one.")
                     .font(.system(size: 13))
                     .foregroundStyle(theme.secondary)
                     .multilineTextAlignment(.center)

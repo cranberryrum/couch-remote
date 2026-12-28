@@ -245,9 +245,11 @@ struct FeatureRequestView: View {
                 try await FeatureRequests.send(idea: idea, email: email.isEmpty ? nil : email)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 status = .sent
+                Analytics.capture(.featureRequested, ["result": "ok"])
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 status = .failed(FeatureRequests.message(for: error))
+                Analytics.capture(.featureRequested, ["result": "failed"])
             }
         }
     }
@@ -258,6 +260,7 @@ struct FeatureRequestView: View {
 
     private func openGitHub() {
         if let url = issueURL() { openURL(url) }
+        Analytics.capture(.featureRequested, ["result": "github"])
         dismiss()
     }
 

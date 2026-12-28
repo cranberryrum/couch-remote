@@ -197,6 +197,7 @@ struct FreeMacPicker: View {
                         if index > 0 { RowDivider() }
                         Button {
                             withAnimation(Motion.quick) { store.freeMacID = mac.macID }
+                            Analytics.capture(.freeMacChosen, ["from": "picker"])
                         } label: {
                             let chosen = store.freeMac(among: macs) == mac.macID
                             HStack(spacing: 12) {

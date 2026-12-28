@@ -14,6 +14,9 @@ struct MyMacsView: View {
     @Environment(\.presentPro) private var presentPro
     @State private var showScanner = false
     @State private var scannerStartsWithCode = false
+    /// Free plan: asking whether the new Mac replaces this one, then the one being replaced.
+    @State private var askingToReplace: PairedMac?
+    @State private var replacing: UUID?
     #if DEBUG
     // Test hooks: COUCHREMOTE_DEBUG_OPEN_ABOUT=1 / COUCHREMOTE_DEBUG_OPEN_GET_MAC=1 opens the sheet at launch (simulator screenshots).
     @State private var showAbout = ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_OPEN_ABOUT"] != nil
@@ -121,9 +124,9 @@ struct MyMacsView: View {
                 // The two ways to add a Mac, as keys on a tray like the remote's.
                 KeyCluster {
                     HStack(spacing: KeyMetrics.gap) {
-                        HomeKey(symbol: "qrcode.viewfinder", title: "Pair another Mac", pro: pairingNeedsPro) {
-                            if pairingNeedsPro {
-                                presentPro(.paywall(.locked(.macs)))
+                        HomeKey(symbol: "qrcode.viewfinder", title: "Pair another Mac", pro: store.macToReplace(among: client.pairedMacs) != nil) {
+                            if let old = store.macToReplace(among: client.pairedMacs) {
+                                askingToReplace = old
                             } else {
                                 scannerStartsWithCode = false
                                 showScanner = true
@@ -140,10 +143,15 @@ struct MyMacsView: View {
         .readableColumn()
         .getMacAppSheet(isPresented: $showGetMac, theme: theme)
         .aboutSheet(isPresented: $showAbout, theme: theme)
-        .sheet(isPresented: $showScanner) {
-            PairingScannerView(client: client, startWithCode: scannerStartsWithCode) { code in
+        .replaceMacAlert($askingToReplace) { old in
+            replacing = old.macID
+            scannerStartsWithCode = false
+            showScanner = true
+        }
+        .sheet(isPresented: $showScanner, onDismiss: { replacing = nil }) {
+            PairingScannerView(client: client, startWithCode: scannerStartsWithCode, replacing: replacing) { code in
                 guard let url = URL(string: code), PairingInvite(url: url) != nil else { return false }
-                client.handle(url: url)
+                client.handle(url: url, method: "scanner", replacing: replacing)
                 showScanner = false
                 return true
             }
@@ -177,11 +185,6 @@ struct MyMacsView: View {
         }
     }
 
-    /// Free plan: a second Mac is Pro.
-    private var pairingNeedsPro: Bool {
-        !store.isUnlocked && !client.pairedMacs.isEmpty
-    }
-
     /// The Mac on the display: the live one, the one connecting, else the first that can connect.
     private var featured: PairedMac? {
         if let mac = sessionMac { return mac }
@@ -199,7 +202,7 @@ struct MyMacsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let mac = featured {
                     Shelf(title: "Your Mac", innerRadius: Radius.card) {
-                        StatusTag(text: status(for: mac), color: statusColor(for: mac), blinking: client.phase == .connecting(mac.macID))
+                        StatusTag(text: status(for: mac), color: statusColor(for: mac), blinking: isComingUp(mac))
                     } content: {
                         display(mac)
                     }
@@ -291,7 +294,10 @@ struct MyMacsView: View {
             Button("Connect", systemImage: "dot.radiowaves.left.and.right") { connect(mac) }
         }
         if locked {
-            Button("Make this my free Mac", systemImage: "star") { store.freeMacID = mac.macID }
+            Button("Make this my free Mac", systemImage: "star") {
+                store.freeMacID = mac.macID
+                Analytics.capture(.freeMacChosen, ["from": "my_macs"])
+            }
         }
         Button("Rename", systemImage: "pencil") {
             renameText = mac.customName ?? ""
@@ -301,16 +307,24 @@ struct MyMacsView: View {
         Button("Forget this Mac", systemImage: "trash", role: .destructive) { forgetting = mac }
     }
 
+    /// Connecting, or getting back after a drop.
+    private func isComingUp(_ mac: PairedMac) -> Bool {
+        client.phase == .connecting(mac.macID) || client.phase == .reconnecting(mac.macID)
+    }
+
     private func statusColor(for mac: PairedMac) -> Color {
+        if isComingUp(mac) { return theme.pending }
         if sessionMac?.macID == mac.macID || client.isOnline(mac.macID) { return theme.good }
-        if client.phase == .connecting(mac.macID) { return theme.pending }
         return theme.secondary.opacity(0.5)
     }
 
     private func status(for mac: PairedMac) -> String {
-        let live = sessionMac?.macID == mac.macID
-        let connecting = client.phase == .connecting(mac.macID)
-        return live ? "CONNECTED" : connecting ? "CONNECTING…" : (client.isOnline(mac.macID) ? "ONLINE" : "OFFLINE")
+        switch client.phase {
+        case .connected(mac.macID): "CONNECTED"
+        case .reconnecting(mac.macID): "RECONNECTING…"
+        case .connecting(mac.macID): "CONNECTING…"
+        default: client.isOnline(mac.macID) ? "ONLINE" : "OFFLINE"
+        }
     }
 
     private func connect(_ mac: PairedMac) {
@@ -380,6 +394,29 @@ struct MyMacsView: View {
         .buttonStyle(TapStyle(radius: KeyMetrics.keyRadius, outlined: false))
         .disabled(!locked && !live && (!online || busy))
         .accessibilityLabel("\(mac.displayName), \(status.lowercased())")
+    }
+}
+
+extension View {
+    /// Free plan, one Mac already paired: swap it for the new one, or keep both with Pro.
+    func replaceMacAlert(_ old: Binding<PairedMac?>, replace: @escaping (PairedMac) -> Void) -> some View {
+        modifier(ReplaceMacAlert(old: old, replace: replace))
+    }
+}
+
+private struct ReplaceMacAlert: ViewModifier {
+    @Binding var old: PairedMac?
+    let replace: (PairedMac) -> Void
+    @Environment(\.presentPro) private var presentPro
+
+    func body(content: Content) -> some View {
+        content.alert("Got a new Mac?", isPresented: Binding(get: { old != nil }, set: { if !$0 { old = nil } }), presenting: old) { mac in
+            Button("Replace \(mac.displayName)") { replace(mac) }
+            Button("Keep both with Pro") { presentPro(.paywall(.locked(.macs))) }
+            Button("Cancel", role: .cancel) {}
+        } message: { mac in
+            Text("The free version works with one Mac. \(mac.displayName) stays until the new one is paired.")
+        }
     }
 }
 

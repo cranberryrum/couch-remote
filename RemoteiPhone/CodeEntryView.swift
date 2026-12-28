@@ -8,6 +8,8 @@ struct CodeEntryView: View {
     let client: RemoteClient
     /// Camera access was refused, so this is the only way in; say why we're here.
     var cameraOff = false
+    /// The Mac to forget once the new one works.
+    var replacing: UUID?
     let done: () -> Void
 
     @State private var digits = ""
@@ -44,7 +46,10 @@ struct CodeEntryView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.never)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            Analytics.capture(.codeEntryOpened, ["camera_off": cameraOff])
+        }
         .onChange(of: target?.id) { _, _ in submitIfReady() }
     }
 
@@ -180,7 +185,8 @@ struct CodeEntryView: View {
         let name = target.name
         status = .checking
         Task {
-            let outcome = await client.pairWithCode(code, macID: target.id)
+            let outcome = await client.pairWithCode(code, macID: target.id, replacing: replacing)
+            Analytics.capture(.codeSubmitted, ["result": outcome.analyticsName])
             switch outcome {
             case .paired:
                 UINotificationFeedbackGenerator().notificationOccurred(.success)

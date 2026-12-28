@@ -189,6 +189,7 @@ private struct CommandKey: View {
     let command: MacCommand
     let mac: MacEntity?
     let palette: WidgetPalette
+    let widget: String
     /// After the trial without Pro: drawn dimmed, and does nothing.
     var locked = false
 
@@ -196,7 +197,7 @@ private struct CommandKey: View {
         if locked {
             face.opacity(0.4).accessibilityHidden(true)
         } else {
-            Button(intent: RunMacCommandIntent(command: command, mac: mac)) { face }
+            Button(intent: WidgetMacCommandIntent(command: command, mac: mac, widget: widget)) { face }
                 .buttonStyle(.plain)
                 .accessibilityLabel(command.title)
         }
@@ -220,8 +221,8 @@ private struct CommandKey: View {
     static func glyph(_ command: MacCommand) -> String {
         switch command {
         case .playPause: "playpause.fill"
-        case .nextTrack: "forward.fill"
-        case .previousTrack: "backward.fill"
+        case .nextTrack: "forward.end.fill"
+        case .previousTrack: "backward.end.fill"
         case .volumeUp: "speaker.wave.3.fill"
         case .volumeDown: "speaker.wave.1.fill"
         case .mute: "speaker.slash.fill"
@@ -309,7 +310,7 @@ struct RemoteWidgetView: View {
     }
 
     private func key(_ command: MacCommand) -> CommandKey {
-        CommandKey(command: command, mac: entry.mac, palette: palette, locked: !entry.isPro)
+        CommandKey(command: command, mac: entry.mac, palette: palette, widget: family == .systemMedium ? "remote_medium" : "remote_small", locked: !entry.isPro)
     }
 
     /// Mac name, then the wide play key over volume down and up, in one tray.
@@ -372,7 +373,7 @@ struct RemoteWidgetView: View {
             } else {
             HStack(spacing: 4) {
                 ForEach([MacCommand.previousTrack, .playPause, .nextTrack], id: \.self) { command in
-                    Button(intent: RunMacCommandIntent(command: command, mac: entry.mac)) {
+                    Button(intent: WidgetMacCommandIntent(command: command, mac: entry.mac, widget: "remote_lock_screen")) {
                         Image(systemName: CommandKey.glyph(command))
                             .font(.system(size: 15, weight: .semibold))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -424,7 +425,7 @@ struct MacKeyWidget: Widget {
         AppIntentConfiguration(kind: "com.adityakolte.couchremote.ios.mac-key", intent: MacKeyWidgetConfiguration.self, provider: MacKeyProvider()) { entry in
             Group {
                 if entry.isPro {
-                    Button(intent: RunMacCommandIntent(command: entry.command, mac: entry.mac)) {
+                    Button(intent: WidgetMacCommandIntent(command: entry.command, mac: entry.mac, widget: "key")) {
                         ZStack {
                             AccessoryWidgetBackground()
                             Image(systemName: CommandKey.glyph(entry.command))
@@ -600,7 +601,7 @@ struct MacAppsWidgetView: View {
     @ViewBuilder
     private func tile(_ slot: MacAppsEntry.Slot, named: Bool = false) -> some View {
         if let app = slot.app, !app.id.isEmpty, entry.isPro {
-            Button(intent: OpenAppOnMacIntent(app: app, mac: entry.mac)) {
+            Button(intent: WidgetOpenAppIntent(app: app, mac: entry.mac)) {
                 face(slot, named: named)
             }
             .buttonStyle(.plain)

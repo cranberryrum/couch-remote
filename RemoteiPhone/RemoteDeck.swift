@@ -34,6 +34,33 @@ extension EnvironmentValues {
     }
 }
 
+private struct NoteKeyUsageKey: EnvironmentKey {
+    static let defaultValue: @MainActor (String) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// Counts a key press for the usage events.
+    fileprivate var noteKeyUsage: @MainActor (String) -> Void {
+        get { self[NoteKeyUsageKey.self] }
+        set { self[NoteKeyUsageKey.self] = newValue }
+    }
+}
+
+private struct MacAnswersKey: EnvironmentKey {
+    static let defaultValue: @MainActor () -> Bool = { true }
+}
+
+extension EnvironmentValues {
+    /// False while the link is down or stuck: a key then says so instead of claiming it worked.
+    fileprivate var macAnswers: @MainActor () -> Bool {
+        get { self[MacAnswersKey.self] }
+        set { self[MacAnswersKey.self] = newValue }
+    }
+}
+
+/// What the tape says when a key can't reach the Mac.
+nonisolated let notConnectedEcho = "NOT CONNECTED"
+
 // MARK: The tape
 
 /// A dark strip of tape with the modes on it and a red needle in the middle. Scrub it (or tap
@@ -195,6 +222,7 @@ private struct Needle: Shape {
 struct DeckPages: View {
     let client: RemoteClient
     @Environment(\.theme) private var theme
+    @Environment(\.keyEcho) private var keyEcho
     let progress: CGFloat
     @Binding var keyboardActive: Bool
     @Binding var night: Bool
@@ -232,6 +260,8 @@ struct DeckPages: View {
             .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: KeyMetrics.keyRadius, style: .continuous))
         }
+        .environment(\.macAnswers) { [client] in client.isAnswering }
+        .environment(\.noteKeyUsage) { [client] in client.usage?.used($0, .key) }
         .onChange(of: onAppsPage, initial: true) { _, on in
             guard on != watchingApps else { return }
             watchingApps = on
@@ -252,13 +282,20 @@ struct DeckPages: View {
             titleVisibility: .visible,
             presenting: confirming
         ) { action in
-            Button(action == .shutDown ? "Shut Down" : "Restart", role: .destructive) { client.send(.system(action)) }
+            Button(action == .shutDown ? "Shut Down" : "Restart", role: .destructive) {
+                guard client.isAnswering else { return keyEcho(notConnectedEcho) }
+                client.send(.system(action))
+                Analytics.capture(.powerActionUsed, ["action": action == .shutDown ? "shut_down" : "restart"])
+            }
         } message: { action in
             Text(action == .shutDown
                  ? "Apps are asked to quit first, so one with unsaved work can stop it. You'll need to turn the Mac on yourself."
                  : "Apps are asked to quit first, so one with unsaved work can stop it. Connect again once it's back.")
         }
     }
+
+    /// Kept while reconnecting, when it isn't known: "update the Mac app" would be wrong then.
+    private var hasActions: Bool { client.macHasActions || client.isReconnecting }
 
     private var macName: String { client.activeMac?.displayName ?? "your Mac" }
 
@@ -289,7 +326,7 @@ struct DeckPages: View {
                 DeckKey(echo: "MUTE", action: { client.send(.media(.mute)) }) {
                     KeyIcon("speaker.slash.fill")
                 }
-                DeckKey(echo: "KEYBOARD", action: { keyboardActive = true }) {
+                DeckKey(echo: "KEYBOARD", needsMac: false, action: { keyboardActive = true }) {
                     KeyIcon("keyboard")
                 }
             }
@@ -348,7 +385,7 @@ struct DeckPages: View {
             } bottom: {
                 HStackColumns(spans: [3, 1]) {
                     SleepSliderKey(client: client)
-                    DeckKey(echo: night ? "NIGHT OFF" : "NIGHT ON", pro: .nightMode, lit: night, action: {
+                    DeckKey(echo: night ? "NIGHT OFF" : "NIGHT ON", pro: .nightMode, lit: night, needsMac: false, action: {
                         Haptics.toggle()
                         night.toggle()
                     }) {
@@ -358,7 +395,7 @@ struct DeckPages: View {
             }
 
         case .apps:
-            if client.macHasActions {
+            if hasActions {
                 let running = client.apps.deck
                 DeckRows {
                     HStackColumns(spans: [1, 1, 1, 1]) {
@@ -377,16 +414,16 @@ struct DeckPages: View {
             }
 
         case .power:
-            if client.macHasActions {
+            if hasActions {
                 DeckRows {
                     HStackColumns(spans: [2, 1, 1]) {
-                        DeckKey(echo: "SLEEP", pro: .power, action: { client.send(.system(.sleep)) }) {
+                        DeckKey(echo: "SLEEP", pro: .power, action: { power(.sleep, "sleep") }) {
                             KeyIcon("moon.zzz.fill")
                         }
-                        DeckKey(echo: "SCREEN OFF", pro: .power, action: { client.send(.system(.displayOff)) }) {
+                        DeckKey(echo: "SCREEN OFF", pro: .power, action: { power(.displayOff, "screen_off") }) {
                             KeyIcon("display")
                         }
-                        DeckKey(echo: "LOCK", pro: .power, action: { client.send(.system(.lockScreen)) }) {
+                        DeckKey(echo: "LOCK", pro: .power, action: { power(.lockScreen, "lock") }) {
                             KeyIcon("lock.fill")
                         }
                     }
@@ -404,6 +441,11 @@ struct DeckPages: View {
                 updateNote("Update Couch Remote on your Mac, from its menu-bar icon, to sleep, lock or restart it from here.")
             }
         }
+    }
+
+    private func power(_ action: SystemAction, _ name: String) {
+        client.send(.system(action))
+        Analytics.capture(.powerActionUsed, ["action": name])
     }
 
     /// An older Mac app would ignore these keys without a word, so say what to do instead.
@@ -427,7 +469,7 @@ struct DeckPages: View {
     private func appKey(_ running: [MacApp], _ index: Int) -> some View {
         if index < running.count {
             let app = running[index]
-            DeckKey(echo: app.name.uppercased(), pro: .apps, lit: app.isActive, action: { client.apps.perform(.open, app) }) {
+            DeckKey(echo: app.name.uppercased(), usageName: "switch_app", pro: .apps, lit: app.isActive, action: { client.apps.perform(.open, app) }) {
                 AppIconView(image: client.apps.icons[app.bundleID], size: 38)
                     .onAppear { client.apps.needIcon(app.bundleID) }
             }
@@ -531,12 +573,16 @@ private struct PlayPauseIcon: View {
 /// locked and open the paywall instead.
 private struct DeckKey<Label: View>: View {
     let echo: String
+    /// What usage events call this key; nil makes it from `echo`. Set it when `echo` is a name from the Mac.
+    var usageName: String?
     var pro: ProFeature?
     /// Seek, volume and the steppers act on touch-down; the rest act on release.
     var firesOnPress = false
     var repeats = false
     /// A small red light in the corner (night mode on).
     var lit = false
+    /// False for keys that only change something on the phone.
+    var needsMac = true
     let action: () -> Void
     @ViewBuilder var label: Label
 
@@ -545,7 +591,17 @@ private struct DeckKey<Label: View>: View {
     @Environment(\.presentPro) private var presentPro
     @Environment(\.keyEcho) private var keyEcho
 
+    @Environment(\.noteKeyUsage) private var noteUsage
+    @Environment(\.macAnswers) private var macAnswers
+    @State private var press = PressRecord()
+
     private var locked: Bool { pro != nil && !store.isUnlocked }
+
+    /// "VOL +" → "vol_up", "PLAY / PAUSE" → "play_pause".
+    private static func usageName(_ echo: String) -> String {
+        echo.replacingOccurrences(of: "+", with: "up").replacingOccurrences(of: "−", with: "down")
+            .lowercased().split { !$0.isLetter }.joined(separator: "_")
+    }
 
     var body: some View {
         if let pro, locked {
@@ -554,9 +610,9 @@ private struct DeckKey<Label: View>: View {
                 .accessibilityLabel("\(echo.capitalized), part of Pro")
         } else if firesOnPress {
             Button {
-                if UIAccessibility.isVoiceOverRunning { fire() }
+                if !press.firedOnPress { fire() }
             } label: { face }
-                .buttonStyle(PressFireStyle(radius: KeyMetrics.keyRadius, outlined: false, repeats: repeats, fire: fire))
+                .buttonStyle(PressFireStyle(radius: KeyMetrics.keyRadius, outlined: false, repeats: repeats, record: press, fire: fire))
                 .accessibilityLabel(echo.capitalized)
         } else {
             Button(action: fire) { face }
@@ -587,8 +643,10 @@ private struct DeckKey<Label: View>: View {
     }
 
     private func fire() {
+        guard !needsMac || macAnswers() else { return keyEcho(notConnectedEcho) }
         action()
         keyEcho(echo)
+        noteUsage(usageName ?? Self.usageName(echo))
     }
 }
 
@@ -648,6 +706,7 @@ private struct SleepSliderKey: View {
         .accessibilityLabel("Mac sleep timer")
         .accessibilityValue(remaining.map { "\($0 / 60) minutes left" } ?? "Off")
         .accessibilityAdjustableAction { direction in
+            guard client.isAnswering else { return keyEcho(notConnectedEcho) }
             let current = (remaining ?? 0) / 60
             let next = direction == .increment ? min(Self.maxMinutes, (current / 15 + 1) * 15) : max(0, (current - 1) / 15 * 15)
             if next > 0 { client.setSleepTimer(minutes: next) } else { client.cancelSleepTimer() }
@@ -721,7 +780,9 @@ private struct SleepSliderKey: View {
 
     private func ended() {
         Haptics.keyUp()
-        if sliding, let minutes {
+        if !client.isAnswering {
+            keyEcho(notConnectedEcho)
+        } else if sliding, let minutes {
             if minutes > 0 {
                 client.setSleepTimer(minutes: minutes)
             } else if wasRunning {

@@ -114,6 +114,12 @@ struct RemoteScreen: View {
         .animation(Motion.quick, value: keyboardActive)
         .environment(\.keyEcho, say)
         .onChange(of: mode) { _, _ in clearEcho() }
+        // A page counts once you stay on it, not while the tape runs past.
+        .task(id: mode) {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let page = DeckMode(rawValue: mode) else { return }
+            client.usage?.opened(page: page.title.lowercased())
+        }
         .onAppear { Haptics.prepare() }
         // A bigger pointer is Pro: back to the Mac's own size once the trial is over.
         .onChange(of: store.isUnlocked, initial: true) { _, unlocked in
@@ -192,10 +198,7 @@ private struct GlassDisplay: View {
     /// Air Mouse is Pro: after the trial the setting is kept but the trackpad comes back.
     private var airMouseOn: Bool { airMouse && store.isUnlocked }
 
-    private var isReconnecting: Bool {
-        if case .reconnecting = client.phase { return true }
-        return false
-    }
+    private var isReconnecting: Bool { client.isReconnecting }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -203,7 +206,10 @@ private struct GlassDisplay: View {
             theme.glass
             ScanLines()
             if airMouseOn {
-                AirPadView(client: client) { pointing = $0 }
+                AirPadView(client: client) {
+                    pointing = $0
+                    if $0 { client.usage?.used("air_mouse_point", .gesture) }
+                }
                     .onDisappear { pointing = false }
                 AimingReticle(pointing: pointing)
                     .transition(.opacity)
@@ -211,7 +217,16 @@ private struct GlassDisplay: View {
                 TrackpadView(client: client, traceColor: theme.traceUIColor)
             }
         }
+        .overlay {
+            // Under the header, so its menu still works. Goes away by itself once it's on.
+            if client.macIgnoresInput {
+                AccessibilityOffOverlay()
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.standard, value: client.macIgnoresInput)
         .animation(Motion.standard, value: airMouseOn)
+        .onChange(of: airMouse) { _, on in Analytics.capture(.airMouseChanged, ["on": on]) }
         .overlay(alignment: .bottomTrailing) {
             AirSwitch(setting: $airMouse)
                 .padding(.trailing, 8)
@@ -371,10 +386,15 @@ private struct DisplayHeader: View {
     /// The iPhone's clipboard onto the Mac's, then ⌘V.
     private func pasteOnMac(_ text: String?) {
         guard let text, !text.isEmpty else { return keyEcho("NOTHING COPIED") }
+        guard client.isAnswering else { return keyEcho(notConnectedEcho) }
         if let link = Self.webLink(text) { return openLink(link) }
-        guard client.sendToMacClipboard(text) else { return keyEcho("TOO LONG TO PASTE") }
+        guard client.sendToMacClipboard(text) else {
+            Analytics.capture(.sentToMac, ["kind": "text", "result": "too_long"])
+            return keyEcho("TOO LONG TO PASTE")
+        }
         client.send(.key(.v, modifiers: .command))
         keyEcho("PASTED")
+        Analytics.capture(.sentToMac, ["kind": "text", "result": "ok"])
     }
 
     /// Copied text that is only a web link (no spaces, http or https).
@@ -390,6 +410,7 @@ private struct DisplayHeader: View {
     private func openLink(_ url: URL) {
         client.send(.openURL(url.absoluteString))
         keyEcho("OPENED ON MAC")
+        Analytics.capture(.sentToMac, ["kind": "link", "result": "ok"])
     }
 
     private var macName: String {
@@ -424,11 +445,15 @@ private struct DisplayHeader: View {
                         }
                     }
                     Button("Find Pointer", systemImage: "cursorarrow.rays") {
+                        guard client.isAnswering else { return keyEcho(notConnectedEcho) }
                         client.findPointer()
                         keyEcho("FINDING POINTER")
                     }
                     if store.isUnlocked {
-                        Picker(selection: Binding(get: { client.pointerSize }, set: { client.setPointerSize($0) })) {
+                        Picker(selection: Binding(get: { client.pointerSize }, set: {
+                            client.setPointerSize($0)
+                            Analytics.capture(.pointerSizeChanged, ["size": Double($0) / 10])
+                        })) {
                             ForEach(Self.pointerSizes, id: \.self) { tenths in
                                 Text(tenths == 10 ? "As on the Mac" : "\(tenths / 10)\(tenths % 10 == 0 ? "" : ".\(tenths % 10)")×").tag(tenths)
                             }
@@ -446,6 +471,7 @@ private struct DisplayHeader: View {
                             get: { client.soundOutputs.first(where: \.isCurrent)?.id ?? 0 },
                             set: { id in
                                 guard let output = client.soundOutputs.first(where: { $0.id == id }) else { return }
+                                guard client.isAnswering else { return keyEcho(notConnectedEcho) }
                                 client.selectSoundOutput(output)
                                 keyEcho("SOUND: \(output.name.uppercased())")
                             }
@@ -538,6 +564,29 @@ private struct DisplayClock: View {
 
     static func clock(_ seconds: Int) -> String {
         String(format: "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
+    }
+}
+
+private struct AccessibilityOffOverlay: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("YOUR MAC IS BLOCKING THE REMOTE")
+                .font(Faces.label(11))
+                .tracking(1.2)
+                .foregroundStyle(theme.glassText)
+            Text("On the Mac, open System Settings › Privacy & Security › Accessibility and turn on Couch Remote.")
+                .font(.footnote)
+                .foregroundStyle(theme.glassText.opacity(0.75))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.glass.opacity(0.92))
+        .contentShape(Rectangle()) // the trackpad under it does nothing anyway
+        .accessibilityElement(children: .combine)
     }
 }
 

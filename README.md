@@ -56,7 +56,7 @@ both sides, and the Mac only lets a phone take over after it proves which pairin
 [How pairing and security work](#how-pairing-and-security-work).
 
 **How it's built.** Swift 6 and SwiftUI throughout, Network.framework for discovery (Bonjour) and the
-encrypted transport, a small hand-rolled binary protocol, and **no third-party dependencies**. One shared
+encrypted transport, a small hand-rolled binary protocol, and no third-party code in the link between them (PostHog for usage data on the iPhone, Sparkle for Mac updates). One shared
 Swift package, `RemoteKit`, holds the wire protocol, pairing rules and transport, and is covered by unit
 tests, including real TLS handshakes (right key, wrong key, unknown identity, plaintext peer). The Xcode
 project is generated from `project.yml` with XcodeGen, and `scripts/release-mac.sh` produces a notarized,

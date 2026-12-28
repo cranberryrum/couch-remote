@@ -25,6 +25,10 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: 2.10.1
+  # Usage events from the iPhone app and its extensions. See RemoteShared/Analytics.swift.
+  PostHog:
+    url: https://github.com/PostHog/posthog-ios
+    from: 4.8.0
 
 schemes:
   RemoteMac:
@@ -105,6 +109,7 @@ targets:
       - path: RemoteShared
     dependencies:
       - package: RemoteKit
+      - package: PostHog
       - target: RemoteWidgets
       - target: RemoteShare
     # iCloud is used only for "Request a feature": ideas go to the app's public CloudKit database.
@@ -167,6 +172,7 @@ targets:
       - path: RemoteShared
     dependencies:
       - package: RemoteKit
+      - package: PostHog
     entitlements:
       path: RemoteWidgets/RemoteWidgets.entitlements
       properties:
@@ -199,6 +205,7 @@ targets:
       - path: RemoteShared
     dependencies:
       - package: RemoteKit
+      - package: PostHog
     entitlements:
       path: RemoteShare/RemoteShare.entitlements
       properties:

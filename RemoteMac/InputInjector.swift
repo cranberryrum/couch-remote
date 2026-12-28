@@ -16,6 +16,12 @@ final class InputInjector {
     /// system rounds the reported position, and detects a physical mouse moving it.
     private var lastPostedPoint: CGPoint?
     private var scrollRemainder = CGVector.zero
+    /// The scroll or glide under way, so it can be ended if the phone goes away in the middle.
+    private enum Scrolling { case none, fingers, momentum }
+    private var scrolling = Scrolling.none
+    /// Whole mouse units owed to apps that read movement instead of position (games, 3D views).
+    private var deltaX = StepAccumulator(stepSize: 1)
+    private var deltaY = StepAccumulator(stepSize: 1)
 
     func handle(_ message: Message) {
         switch message {
@@ -47,7 +53,15 @@ final class InputInjector {
             heldButton = nil
             postMouse(button, down: false, at: currentPointer(), clickState: 1)
         }
+        // An app that never hears the end of a scroll can stay stuck mid-bounce.
+        switch scrolling {
+        case .none: break
+        case .fingers: scroll(dx: 0, dy: 0, phase: .ended)
+        case .momentum: scroll(dx: 0, dy: 0, phase: .momentumEnded)
+        }
         scrollRemainder = .zero
+        deltaX.reset()
+        deltaY.reset()
     }
 
     // MARK: Pointer
@@ -82,8 +96,9 @@ final class InputInjector {
         }
         guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: target, mouseButton: button) else { return }
         // Some pages read movementX/Y, which come from these delta fields.
-        event.setIntegerValueField(.mouseEventDeltaX, value: Int64((target.x - origin.x).rounded()))
-        event.setIntegerValueField(.mouseEventDeltaY, value: Int64((target.y - origin.y).rounded()))
+        // Like a real mouse, they keep going at the edge of the screen, and slow moves add up.
+        event.setIntegerValueField(.mouseEventDeltaX, value: Int64(deltaX.add(Double(dx))))
+        event.setIntegerValueField(.mouseEventDeltaY, value: Int64(deltaY.add(Double(dy))))
         event.flags = []
         event.post(tap: .cghidEventTap)
     }
@@ -93,7 +108,8 @@ final class InputInjector {
         if down {
             guard heldButton == nil else { return }
             heldButton = button
-        } else if heldButton == button {
+        } else {
+            guard heldButton == button else { return } // never a release without its press
             heldButton = nil
         }
         postMouse(button, down: down, at: point, clickState: 1)
@@ -101,6 +117,7 @@ final class InputInjector {
 
     /// A full down/up pair. `clickState` > 1 is what makes it a double/triple click.
     private func click(_ button: MouseButton, clickState: Int64) {
+        if let held = heldButton { setButton(held, down: false) } // or it would be pressed twice
         let point = currentPointer()
         postMouse(button, down: true, at: point, clickState: clickState)
         postMouse(button, down: false, at: point, clickState: clickState)
@@ -126,6 +143,26 @@ final class InputInjector {
 
     private func scroll(dx: CGFloat, dy: CGFloat, phase: ScrollPhase) {
         guard dx.isFinite, dy.isFinite else { return }
+        // Keep the phases in order for apps even if the phone's first or last message never came.
+        var phase = phase
+        switch phase {
+        case .began:
+            scrolling = .fingers
+        case .changed:
+            if scrolling != .fingers { phase = .began }
+            scrolling = .fingers
+        case .momentumBegan:
+            scrolling = .momentum
+        case .momentumChanged:
+            if scrolling != .momentum { phase = .momentumBegan }
+            scrolling = .momentum
+        case .ended:
+            guard scrolling == .fingers else { return }
+            scrolling = .none
+        case .momentumEnded:
+            guard scrolling == .momentum else { return }
+            scrolling = .none
+        }
         let sign: CGFloat = Self.invertScroll ? -1 : 1
         if phase == .began || phase == .momentumBegan { scrollRemainder = .zero }
 
@@ -177,7 +214,24 @@ final class InputInjector {
         case .minus: "-"
         case .zero: "0"
         case .v: "v"
-        default: nil
+        case .a: "a"
+        case .b: "b"
+        case .d: "d"
+        case .e: "e"
+        case .g: "g"
+        case .h: "h"
+        case .i: "i"
+        case .n: "n"
+        case .o: "o"
+        case .p: "p"
+        case .q: "q"
+        case .r: "r"
+        case .s: "s"
+        case .u: "u"
+        case .x: "x"
+        case .y: "y"
+        case .z: "z"
+        case .arrowLeft, .arrowRight, .arrowUp, .arrowDown, .space, .return, .backspace, .escape, .tab: nil
         }
     }
 
@@ -215,6 +269,23 @@ final class InputInjector {
         case .minus: 27
         case .zero: 29
         case .v: 9
+        case .a: 0
+        case .b: 11
+        case .d: 2
+        case .e: 14
+        case .g: 5
+        case .h: 4
+        case .i: 34
+        case .n: 45
+        case .o: 31
+        case .p: 35
+        case .q: 12
+        case .r: 15
+        case .s: 1
+        case .u: 32
+        case .x: 7
+        case .y: 16
+        case .z: 6
         }
     }
 
@@ -290,25 +361,47 @@ final class InputInjector {
         flushRun()
     }
 
+    /// A character the Mac's keyboard can type goes out as that key, so virtual machines and remote
+    /// desktops, which read the key and not the text, get it right too. The rest goes as plain text.
     private func typeRun(_ run: String) {
-        var chunk: [UniChar] = []
-        func post() {
-            guard !chunk.isEmpty else { return }
+        var text = ""
+        for character in run {
+            if let key = KeyLayout.typingKey(for: character) {
+                postText(text)
+                text = ""
+                postTyped(character, key)
+            } else {
+                text.append(character)
+            }
+        }
+        postText(text)
+    }
+
+    private func postTyped(_ character: Character, _ key: KeyLayout.TypingKey) {
+        if key.shift { postShift(down: true) }
+        for down in [true, false] {
+            TypedKeyEvent.make(character, key, down: down, source: source)?.post(tap: .cghidEventTap)
+        }
+        if key.shift { postShift(down: false) }
+    }
+
+    /// Shift as its own key press: what a virtual machine goes by for capitals.
+    private func postShift(down: Bool) {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: 56, keyDown: down) else { return }
+        event.type = .flagsChanged
+        event.flags = down ? .maskShift : []
+        event.post(tap: .cghidEventTap)
+    }
+
+    private func postText(_ text: String) {
+        for piece in TypedText.pieces(of: text, maxUnits: Self.maxUnitsPerTextEvent) {
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
                 event.flags = []
-                event.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                event.keyboardSetUnicodeString(stringLength: piece.count, unicodeString: piece)
                 event.post(tap: .cghidEventTap)
             }
-            chunk.removeAll(keepingCapacity: true)
         }
-        // Split on character boundaries so a surrogate pair or emoji sequence never straddles events.
-        for character in run {
-            let units = Array(String(character).utf16)
-            if chunk.count + units.count > Self.maxUnitsPerTextEvent { post() }
-            chunk.append(contentsOf: units)
-        }
-        post()
     }
 
     /// Media/function keys travel as NSEvent system-defined events (subtype 8, AUX

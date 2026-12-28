@@ -7,6 +7,10 @@ enum MacLinkError: LocalizedError {
     case noMac
     case notFound(String)
     case rejected(String)
+    /// The Mac hung up, and said why (nil: it didn't).
+    case ended(String, DisconnectReason?)
+    /// Its Accessibility permission is off, so it ignores clicks and keys.
+    case blocked(String)
     case macTooOld(String)
     case tooLong
     case needsPro
@@ -16,9 +20,22 @@ enum MacLinkError: LocalizedError {
         case .noMac: "Pair a Mac in Couch Remote first."
         case .notFound(let name): "\(name) isn't reachable. Is Couch Remote running on it, on the same Wi-Fi?"
         case .rejected(let name): "\(name) didn't accept this iPhone. Open Couch Remote to pair again."
+        case .ended(let name, let reason): Self.message(name, reason)
+        case .blocked(let name): "\(name) is blocking the remote. On the Mac, open System Settings › Privacy & Security › Accessibility and turn on Couch Remote."
         case .macTooOld(let name): "Update Couch Remote on \(name), from its menu-bar icon, to do this."
         case .tooLong: "That's too long to send to the Mac."
         case .needsPro: "This is part of Couch Remote Pro. Open Couch Remote to get Pro."
+        }
+    }
+
+    private static func message(_ name: String, _ reason: DisconnectReason?) -> String {
+        switch reason {
+        case .forgotten, .unauthorized: "\(name) doesn't know this iPhone any more. Open Couch Remote, forget the Mac and pair again."
+        case .serverStopped: "\(name) isn't accepting connections. Turn that on in Couch Remote's menu on the Mac."
+        case .macSleeping: "\(name) is going to sleep."
+        case .replaced: "Another iPhone is using \(name)."
+        case .versionMismatch: "Couch Remote on \(name) and this iPhone are different versions. Update both."
+        case .userRequested, .unknown, nil: "\(name) closed the connection. Try again."
         }
     }
 }
@@ -51,7 +68,7 @@ final class MacLink {
         if let live, live(mac.macID, messages, needsActions) { return mac }
         guard let deviceID = SharedPairings.deviceID() else { throw MacLinkError.noMac }
 
-        let endpoint = try await find(mac)
+        let endpoint = try await find(mac, needsAccessibility: messages.contains(where: \.needsAccessibility))
         try await MacLink(mac: mac, deviceID: deviceID).run(endpoint, job: .send(messages), needsActions: needsActions)
         SharedPairings.setLastMac(mac.macID)
         return mac
@@ -90,7 +107,9 @@ final class MacLink {
 
     // MARK: Finding the Mac
 
-    private static func find(_ mac: PairedMac) async throws -> NWEndpoint {
+    /// With `needsAccessibility`, fails if the Mac announces that permission is off: it would take the
+    /// command and do nothing. (Macs before 0.4.0 don't announce it.)
+    private static func find(_ mac: PairedMac, needsAccessibility: Bool = false) async throws -> NWEndpoint {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Service.type, domain: nil), using: Service.makeBrowseParameters())
         defer { browser.cancel() }
         let once = Once<NWEndpoint>()
@@ -98,11 +117,18 @@ final class MacLink {
             once.continuation = continuation
             browser.browseResultsChangedHandler = { results, _ in
                 MainActor.assumeIsolated {
-                    let match = results.first { result in
-                        guard case .bonjour(let record) = result.metadata else { return false }
-                        return record[Service.txtMacID].flatMap(UUID.init) == mac.macID
+                    let matches = results.filter { txt($0, Service.txtMacID).flatMap(UUID.init) == mac.macID }
+                    guard !matches.isEmpty else { return }
+                    if let match = matches.first(where: { !needsAccessibility || txt($0, Service.txtAccessibility) != "0" }) {
+                        once.resume(.success(match.endpoint))
+                    } else {
+                        // It may be an old answer from just before the permission was turned on: give
+                        // the current one a moment to arrive.
+                        Task {
+                            try? await Task.sleep(for: .seconds(1))
+                            once.resume(.failure(MacLinkError.blocked(mac.displayName)))
+                        }
                     }
-                    if let match { once.resume(.success(match.endpoint)) }
                 }
             }
             browser.start(queue: .main)
@@ -111,6 +137,11 @@ final class MacLink {
                 once.resume(.failure(MacLinkError.notFound(mac.displayName)))
             }
         }
+    }
+
+    private static func txt(_ result: NWBrowser.Result, _ key: String) -> String? {
+        guard case .bonjour(let record) = result.metadata else { return nil }
+        return record[key]
     }
 
     // MARK: Connecting
@@ -186,7 +217,7 @@ final class MacLink {
                     while let message = try? self.decoder.next() { self.handle(message) }
                 }
                 if error != nil || isComplete {
-                    self.done.resume(.failure(MacLinkError.rejected(self.mac.displayName)))
+                    self.done.resume(.failure(MacLinkError.ended(self.mac.displayName, nil)))
                 } else {
                     self.receive()
                 }
@@ -218,8 +249,8 @@ final class MacLink {
                   let apps = MacApp.decodeList(bytes) else { return }
             fetched = apps
             finish(sending: [.apps(.stopWatching)])
-        case .disconnect:
-            done.resume(.failure(MacLinkError.rejected(mac.displayName)))
+        case .disconnect(let reason):
+            done.resume(.failure(MacLinkError.ended(mac.displayName, reason)))
         default:
             break
         }
@@ -247,4 +278,7 @@ final class Once<Value: Sendable> {
         continuation?.resume(with: result)
         continuation = nil
     }
+
+    // Written out only because Swift 6.3's optimizer crashes on the generated one in Release builds.
+    deinit {}
 }

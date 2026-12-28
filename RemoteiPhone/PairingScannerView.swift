@@ -7,6 +7,8 @@ import VisionKit
 struct PairingScannerView: View {
     let client: RemoteClient
     var startWithCode = false
+    /// The Mac to forget once the new one works (for pairing by code; `onCode` handles its own).
+    var replacing: UUID?
     let onCode: (String) -> Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -36,7 +38,10 @@ struct PairingScannerView: View {
             .task(id: useCode) {
                 // Only ask for the camera when it's actually about to be used.
                 guard !useCode else { return }
+                Analytics.capture(.scannerOpened)
+                let firstAsk = AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined
                 cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
+                if firstAsk { Analytics.capture(.cameraPermissionAnswered, ["allowed": cameraAllowed == true]) }
                 if cameraAllowed == false { typing = true }
             }
         }
@@ -46,7 +51,7 @@ struct PairingScannerView: View {
     @ViewBuilder
     private var content: some View {
         if useCode {
-            CodeEntryView(client: client, cameraOff: cameraAllowed == false) { dismiss() }
+            CodeEntryView(client: client, cameraOff: cameraAllowed == false, replacing: replacing) { dismiss() }
         } else if !DataScannerViewController.isSupported {
             message("Scanning isn't available on this device.\nScan the code with the Camera app instead: it opens Couch Remote.")
         } else if cameraAllowed == false {
@@ -60,7 +65,10 @@ struct PairingScannerView: View {
         } else if cameraAllowed == true {
             ZStack(alignment: .bottom) {
                 ScannerRepresentable { code in
-                    if !onCode(code) { rejected = true }
+                    if !onCode(code) {
+                        rejected = true
+                        Analytics.captureOncePerLaunch(.qrRejected)
+                    }
                 }
                 .ignoresSafeArea()
                 VStack(spacing: 10) {

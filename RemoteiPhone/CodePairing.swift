@@ -15,12 +15,23 @@ enum CodePairOutcome: Equatable {
     case busy
     /// Couldn't reach the Mac, or it stopped answering.
     case unreachable
+
+    var analyticsName: String {
+        switch self {
+        case .paired: "ok"
+        case .wrongCode: "wrong_code"
+        case .notShowing: "not_showing"
+        case .lockedOut: "locked_out"
+        case .busy: "busy"
+        case .unreachable: "unreachable"
+        }
+    }
 }
 
 extension RemoteClient {
     /// Runs the code exchange with a Mac that isn't paired yet. On success the Mac hands over the
     /// same invite the QR carries, and pairing carries on exactly as after a scan.
-    func pairWithCode(_ code: String, macID: UUID) async -> CodePairOutcome {
+    func pairWithCode(_ code: String, macID: UUID, replacing: UUID? = nil) async -> CodePairOutcome {
         guard let endpoint = endpoint(for: macID), let initiator = CodePairingInitiator(code: code) else {
             return .unreachable
         }
@@ -28,7 +39,7 @@ extension RemoteClient {
         switch result {
         case .paired(let invite):
             guard invite.macID == macID else { return .unreachable }
-            pair(invite)
+            pair(invite, method: "code", replacing: replacing)
             return .paired
         case .wrongCode, .failed(.wrongCode): return .wrongCode
         case .failed(.notPairing): return .notShowing

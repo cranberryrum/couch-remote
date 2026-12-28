@@ -6,6 +6,9 @@ struct RemoteiPhoneApp: App {
     @State private var client: RemoteClient
     @State private var store: ProStore
     @State private var idle = IdleManager()
+    /// Coming to the front counts as an open after a launch or time in the background, not after an alert.
+    @State private var openIsDue = true
+    @State private var launched = false
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -26,7 +29,10 @@ struct RemoteiPhoneApp: App {
             guard let client, client.phase == .connected(macID), client.apps.hasInstalled else { return nil }
             return client.apps.installed
         }
-        _store = State(initialValue: ProStore(hadPairedMacs: !client.pairedMacs.isEmpty))
+        let store = ProStore(hadPairedMacs: !client.pairedMacs.isEmpty)
+        _store = State(initialValue: store)
+        // The new Mac takes over the free plan's one place.
+        client.onMacReplaced = { [weak store] in store?.freeMacID = $0 }
     }
 
     var body: some Scene {
@@ -40,7 +46,7 @@ struct RemoteiPhoneApp: App {
                     // Goes through the same `handle(url:)` as the couchremote:// scheme.
                     if let string = ProcessInfo.processInfo.environment["COUCHREMOTE_DEBUG_PAIR_URL"],
                        let url = URL(string: string) {
-                        client.handle(url: url)
+                        client.handle(url: url, method: "debug")
                     }
                     #endif
                 }
@@ -50,6 +56,14 @@ struct RemoteiPhoneApp: App {
                         idle.foregrounded()
                         client.start()
                         store.refresh()
+                        if openIsDue {
+                            openIsDue = false
+                            // "free" can be a paying user until the App Store answers; ProLifecycle sets that one.
+                            if store.access != .free { Analytics.plan = store.access.analyticsName }
+                            AppUsage.opened(cold: !launched, pairedMacs: client.pairedMacs.count)
+                            launched = true
+                            Task { await AppUsage.snapshotIfNewDay(pairedMacs: client.pairedMacs.count) }
+                        }
                     case .inactive:
                         // System alerts (including the Local Network permission prompt, which the
                         // first browse triggers) leave the app inactive, not backgrounded: keep
@@ -57,7 +71,9 @@ struct RemoteiPhoneApp: App {
                         client.start()
                     case .background:
                         idle.backgrounded()
+                        openIsDue = true
                         client.stop()
+                        AppUsage.closed()
                     @unknown default:
                         break
                     }

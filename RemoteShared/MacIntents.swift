@@ -13,8 +13,8 @@ nonisolated enum MacCommand: String, AppEnum {
     static var caseDisplayRepresentations: [MacCommand: DisplayRepresentation] {
         [
             .playPause: DisplayRepresentation(title: "Play/Pause", image: .init(systemName: "playpause.fill")),
-            .nextTrack: DisplayRepresentation(title: "Next Track", image: .init(systemName: "forward.fill")),
-            .previousTrack: DisplayRepresentation(title: "Previous Track", image: .init(systemName: "backward.fill")),
+            .nextTrack: DisplayRepresentation(title: "Next Track", image: .init(systemName: "forward.end.fill")),
+            .previousTrack: DisplayRepresentation(title: "Previous Track", image: .init(systemName: "backward.end.fill")),
             .volumeUp: DisplayRepresentation(title: "Volume Up", image: .init(systemName: "speaker.wave.3.fill")),
             .volumeDown: DisplayRepresentation(title: "Volume Down", image: .init(systemName: "speaker.wave.1.fill")),
             .mute: DisplayRepresentation(title: "Mute", image: .init(systemName: "speaker.slash.fill")),
@@ -41,8 +41,8 @@ nonisolated enum MacCommand: String, AppEnum {
     var symbol: String {
         switch self {
         case .playPause: "playpause.fill"
-        case .nextTrack: "forward.fill"
-        case .previousTrack: "backward.fill"
+        case .nextTrack: "forward.end.fill"
+        case .previousTrack: "backward.end.fill"
         case .volumeUp: "speaker.wave.3.fill"
         case .volumeDown: "speaker.wave.1.fill"
         case .mute: "speaker.slash.fill"
@@ -126,7 +126,7 @@ struct RunMacCommandIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let target = try await MacLink.send([command.message], to: mac?.id, needsActions: command.needsMacActions)
+        let target = try await command.run(on: mac?.id, from: "shortcut")
         return .result(dialog: "\(command.title): sent to \(target.displayName).")
     }
 }
@@ -148,8 +148,10 @@ struct OpenLinkOnMacIntent: AppIntent {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else {
             throw $url.needsValueError("Only web links (http or https) can be opened on the Mac.")
         }
-        guard url.absoluteString.utf8.count <= Message.maxURLBytes else { throw MacLinkError.tooLong }
-        let target = try await MacLink.send([.openURL(url.absoluteString)], to: mac?.id, needsActions: true)
+        let target = try await Analytics.quickAction("open_link", from: "shortcut") {
+            guard url.absoluteString.utf8.count <= Message.maxURLBytes else { throw MacLinkError.tooLong }
+            return try await MacLink.send([.openURL(url.absoluteString)], to: mac?.id, needsActions: true)
+        }
         return .result(dialog: "Opened on \(target.displayName).")
     }
 }
@@ -171,11 +173,13 @@ struct CopyToMacIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard var messages = Message.clipboardMessages(for: text, transferID: .random(in: .min ... .max)) else {
-            throw MacLinkError.tooLong
+        let target = try await Analytics.quickAction(paste ? "paste_text" : "copy_text", from: "shortcut") {
+            guard var messages = Message.clipboardMessages(for: text, transferID: .random(in: .min ... .max)) else {
+                throw MacLinkError.tooLong
+            }
+            if paste { messages.append(.key(.v, modifiers: .command)) }
+            return try await MacLink.send(messages, to: mac?.id, needsActions: true)
         }
-        if paste { messages.append(.key(.v, modifiers: .command)) }
-        let target = try await MacLink.send(messages, to: mac?.id, needsActions: true)
         return .result(dialog: paste ? "Pasted on \(target.displayName)." : "Copied to \(target.displayName).")
     }
 }
@@ -242,7 +246,7 @@ struct OpenAppOnMacIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard !app.id.isEmpty else { throw $app.needsValueError("Which app?") }
-        let target = try await MacLink.send([.appAction(.open, bundleID: app.id)], to: mac?.id, needsActions: true)
+        let target = try await app.open(on: mac?.id, from: "shortcut")
         return .result(dialog: "Opened \(app.name) on \(target.displayName).")
     }
 }
@@ -261,7 +265,9 @@ struct QuitAppOnMacIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let target = try await MacLink.send([.appAction(.quit, bundleID: app.id)], to: mac?.id, needsActions: true)
+        let target = try await Analytics.quickAction("quit_app", from: "shortcut") {
+            try await MacLink.send([.appAction(.quit, bundleID: app.id)], to: mac?.id, needsActions: true)
+        }
         return .result(dialog: "Asked \(app.name) to quit on \(target.displayName).")
     }
 }
@@ -289,9 +295,12 @@ struct ControlMacCommandIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard SharedPairings.proUntil() > .now else { return .result(dialog: controlNeedsPro) }
-        let target = try await MacLink.send([command.message], to: mac?.id, needsActions: command.needsMacActions)
-        return .result(dialog: "\(command.title): sent to \(target.displayName).")
+        do {
+            let target = try await command.run(on: mac?.id, from: "control")
+            return .result(dialog: "\(command.title): sent to \(target.displayName).")
+        } catch MacLinkError.needsPro {
+            return .result(dialog: controlNeedsPro)
+        }
     }
 }
 
@@ -311,9 +320,85 @@ struct ControlOpenAppIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard SharedPairings.proUntil() > .now else { return .result(dialog: controlNeedsPro) }
-        guard let app, !app.id.isEmpty else { throw $app.needsValueError("Which app?") }
-        let target = try await MacLink.send([.appAction(.open, bundleID: app.id)], to: mac?.id, needsActions: true)
-        return .result(dialog: "Opened \(app.name) on \(target.displayName).")
+        guard let app, !app.id.isEmpty else {
+            guard SharedPairings.proUntil() > .now else { return .result(dialog: controlNeedsPro) }
+            throw $app.needsValueError("Which app?")
+        }
+        do {
+            let target = try await app.open(on: mac?.id, from: "control")
+            return .result(dialog: "Opened \(app.name) on \(target.displayName).")
+        } catch MacLinkError.needsPro {
+            return .result(dialog: controlNeedsPro)
+        }
+    }
+}
+
+// MARK: Widgets (Pro)
+
+/// A command key on a widget. The same as "Control Mac", kept apart so usage events can tell a
+/// widget from a shortcut. Not offered in Shortcuts.
+struct WidgetMacCommandIntent: AppIntent {
+    static var title: LocalizedStringResource { "Control Mac (Widget)" }
+    static var isDiscoverable: Bool { false }
+
+    @Parameter(title: "Command") var command: MacCommand
+    @Parameter(title: "Mac") var mac: MacEntity?
+    /// Which widget: remote_small, remote_medium, remote_lock_screen or key.
+    @Parameter(title: "Widget") var widget: String
+
+    init() {}
+
+    init(command: MacCommand, mac: MacEntity?, widget: String) {
+        self.command = command
+        self.mac = mac
+        self.widget = widget
+    }
+
+    func perform() async throws -> some IntentResult {
+        _ = try await command.run(on: mac?.id, from: "widget", ["widget": widget])
+        return .result()
+    }
+}
+
+/// An app on the apps widget.
+struct WidgetOpenAppIntent: AppIntent {
+    static var title: LocalizedStringResource { "Open App on Mac (Widget)" }
+    static var isDiscoverable: Bool { false }
+
+    @Parameter(title: "App") var app: MacAppEntity
+    @Parameter(title: "Mac") var mac: MacEntity?
+
+    init() {}
+
+    init(app: MacAppEntity, mac: MacEntity?) {
+        self.app = app
+        self.mac = mac
+    }
+
+    func perform() async throws -> some IntentResult {
+        _ = try await app.open(on: mac?.id, from: "widget", ["widget": "apps"])
+        return .result()
+    }
+}
+
+// MARK: Running and recording
+
+extension MacCommand {
+    /// Sends the command and records how it went. `source`: shortcut (also Siri), control or widget.
+    @MainActor
+    func run(on macID: UUID?, from source: String, _ details: [String: Any] = [:]) async throws -> PairedMac {
+        let name = rawValue.reduce(into: "") { $0 += $1.isUppercase ? "_" + $1.lowercased() : String($1) }
+        return try await Analytics.quickAction(name, from: source, details) {
+            try await MacLink.send([message], to: macID, needsActions: needsMacActions)
+        }
+    }
+}
+
+extension MacAppEntity {
+    @MainActor
+    func open(on macID: UUID?, from source: String, _ details: [String: Any] = [:]) async throws -> PairedMac {
+        try await Analytics.quickAction("open_app", from: source, details) {
+            try await MacLink.send([.appAction(.open, bundleID: id)], to: macID, needsActions: true)
+        }
     }
 }

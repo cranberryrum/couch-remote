@@ -145,6 +145,25 @@ struct TapStyle: ButtonStyle {
     }
 }
 
+/// Whether a key's press already did its job. Voice Control, Switch Control, Full Keyboard Access and
+/// VoiceOver can run a button's action with no press at all; then the action has to fire instead.
+@MainActor
+final class PressRecord {
+    private var isDown = false
+    private var releasedAt = ContinuousClock.now - .seconds(60)
+
+    func pressed() { isDown = true }
+
+    func released() {
+        guard isDown else { return }
+        isDown = false
+        releasedAt = .now
+    }
+
+    /// The action of the press that just ended comes right with its release, before or after it.
+    var firedOnPress: Bool { isDown || ContinuousClock.now - releasedAt < .milliseconds(300) }
+}
+
 /// Fires on touch-down and, if `repeats`, keeps firing while held (after a short delay), with a
 /// small tick on each repeat. Releasing, sliding off, or the touch turning into a scroll all stop it.
 struct PressFireStyle: ButtonStyle {
@@ -152,10 +171,11 @@ struct PressFireStyle: ButtonStyle {
     var prominent = false
     var outlined = true
     var repeats = false
+    let record: PressRecord
     let fire: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
-        PressFireBody(configuration: configuration, radius: radius, prominent: prominent, outlined: outlined, repeats: repeats, fire: fire)
+        PressFireBody(configuration: configuration, radius: radius, prominent: prominent, outlined: outlined, repeats: repeats, record: record, fire: fire)
     }
 }
 
@@ -165,6 +185,7 @@ private struct PressFireBody: View {
     let prominent: Bool
     let outlined: Bool
     let repeats: Bool
+    let record: PressRecord
     let fire: () -> Void
 
     @State private var repeater: Task<Void, Never>?
@@ -175,16 +196,21 @@ private struct PressFireBody: View {
         }
         .onChange(of: configuration.isPressed) { _, pressed in
             stop()
+            if !pressed { record.released() }
             guard !UIAccessibility.isVoiceOverRunning else { return }
             guard pressed else {
                 Haptics.keyUp()
                 return
             }
+            record.pressed()
             Haptics.keyDown()
             fire()
             if repeats { start() }
         }
-        .onDisappear { stop() }
+        .onDisappear {
+            stop()
+            record.released()
+        }
     }
 
     private func start() {

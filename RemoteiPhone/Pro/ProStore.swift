@@ -129,6 +129,12 @@ final class ProStore {
         return macs.first?.macID
     }
 
+    /// Free plan with a Mac already paired: the one a new Mac would replace. Nil when there's room.
+    func macToReplace(among macs: [PairedMac]) -> PairedMac? {
+        guard !isUnlocked, let id = freeMac(among: macs) else { return nil }
+        return macs.first { $0.macID == id }
+    }
+
     /// True when this Mac can't be used on the free plan.
     func isLocked(_ macID: UUID, among macs: [PairedMac]) -> Bool {
         !isUnlocked && freeMac(among: macs) != macID
@@ -155,6 +161,7 @@ final class ProStore {
         static let debugOwned = "pro.debugOwned"
         #endif
         static let freeMac = "pro.freeMac"
+        static let awaitingApproval = "analytics.purchasePending"
         /// The last plans the App Store confirmed, so Pro holds from the first frame of a launch.
         static let owned = "pro.owned"
     }
@@ -186,7 +193,16 @@ final class ProStore {
         updatesTask = Task { [weak self] in
             for await update in Transaction.updates {
                 guard let self else { return }
-                if case .verified(let transaction) = update { await transaction.finish() }
+                if case .verified(let transaction) = update {
+                    await transaction.finish()
+                    if transaction.revocationDate != nil {
+                        Analytics.capture(.purchaseRefunded)
+                    } else if self.defaults.bool(forKey: Keys.awaitingApproval) {
+                        // A purchase that was waiting for a parent or the bank went through.
+                        self.defaults.removeObject(forKey: Keys.awaitingApproval)
+                        Analytics.capture(.purchaseCompleted, ["was_pending": true])
+                    }
+                }
                 await self.refreshEntitlements()
             }
         }
@@ -306,31 +322,45 @@ final class ProStore {
     }
 
     @discardableResult
-    func purchase(_ plan: Plan) async -> Bool {
+    func purchase(_ plan: Plan, from context: PaywallContext) async -> Bool {
+        var details = context.analytics
+        func failed(_ reason: String) {
+            details["reason"] = reason
+            Analytics.capture(.purchaseFailed, details)
+        }
         if products[plan] == nil { await loadProducts() }
         guard let product = products[plan] else {
+            failed("store_not_reachable")
             purchaseError = "The App Store didn't answer. Check your connection and try again."
             return false
         }
+        details["price"] = NSDecimalNumber(decimal: product.price).doubleValue
+        details["currency"] = product.priceFormatStyle.currencyCode
+        Analytics.capture(.purchaseStarted, details)
         purchaseInFlight = plan
         defer { purchaseInFlight = nil }
         do {
             switch try await product.purchase() {
             case .success(.verified(let transaction)):
                 await transaction.finish()
+                Analytics.capture(.purchaseCompleted, details)
                 await refreshEntitlements()
                 return true
             case .success(.unverified):
                 purchaseError = "The App Store couldn't verify that purchase."
+                failed("unverified")
             case .pending:
                 purchaseError = "Your purchase is waiting for approval. Pro unlocks as soon as it goes through."
+                defaults.set(true, forKey: Keys.awaitingApproval)
+                failed("pending")
             case .userCancelled:
-                break
+                failed("cancelled")
             @unknown default:
                 break
             }
         } catch {
             purchaseError = error.localizedDescription
+            failed("error")
         }
         return false
     }
@@ -340,6 +370,7 @@ final class ProStore {
         try? await AppStore.sync()
         await refreshEntitlements()
         await checkOriginalPurchase()
+        Analytics.capture(.purchasesRestored, ["found": access.isPaidOrGifted])
         if access.isPaidOrGifted { return true }
         purchaseError = "No purchases found for this Apple Account."
         return false

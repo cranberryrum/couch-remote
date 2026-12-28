@@ -60,8 +60,12 @@ final class AppLauncher {
             running.forEach { $0.unhide() }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
-            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [log] _, error in
-                if let error { log.error("Couldn't open the app: \(error.localizedDescription)") }
+            // Since macOS 14 an app comes to the front only if the one in front lets it. When that's
+            // this app (its window is open), step aside; then ask once more in case it still didn't.
+            NSApp.yieldActivation(toApplicationWithBundleIdentifier: bundleID)
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [log] app, error in
+                if let error { return log.error("Couldn't open the app: \(error.localizedDescription)") }
+                if let app, !app.isActive { app.activate() }
             }
         case .hide:
             running.forEach { $0.hide() }

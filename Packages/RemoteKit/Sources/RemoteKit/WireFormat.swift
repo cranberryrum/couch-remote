@@ -16,6 +16,7 @@ import Foundation
 ///     macStatus  0x0A  u8 count, count × (u8 key, u8 length, value)   unknown keys are skipped
 ///                        key 1: u32 sleep-timer seconds remaining
 ///                        key 2: utf8 version of an available Mac app update
+///                        key 3: u8 1 when the Mac app has the Accessibility permission, 0 when not
 ///     text       0x0B  utf8 (rest)
 ///     sleepTimer 0x0C  u16 minutes (0 = cancel)
 ///     disconnect 0x0D  u8 reason
@@ -109,6 +110,7 @@ private enum CodePairingKind: UInt8 {
 private enum StatusKey: UInt8 {
     case sleepTimerRemaining = 1
     case updateAvailable = 2
+    case accessibility = 3
 }
 
 extension Message {
@@ -175,6 +177,12 @@ extension Message {
                 entries.u8(StatusKey.updateAvailable.rawValue)
                 entries.u8(UInt8(bytes.count))
                 entries.append(bytes)
+                count += 1
+            }
+            if let accessibility = status.accessibility {
+                entries.u8(StatusKey.accessibility.rawValue)
+                entries.u8(1)
+                entries.u8(accessibility ? 1 : 0)
                 count += 1
             }
             w.u8(count)
@@ -264,16 +272,21 @@ extension Message {
             }
         case .soundOutputs(let outputs):
             w.u8(Tag.soundOutputs.rawValue)
-            let kept = outputs.prefix(Message.maxSoundOutputs)
-            w.u8(UInt8(kept.count))
-            for output in kept {
-                w.u32(output.id)
-                w.u8(output.kind.rawValue)
-                w.u8(output.isCurrent ? 1 : 0)
+            var entries = Writer()
+            var count: UInt8 = 0
+            for output in outputs.prefix(Message.maxSoundOutputs) {
                 let name = Array(Message.truncated(output.name, maxBytes: Message.maxSoundOutputNameBytes).utf8)
-                w.u8(UInt8(name.count))
-                w.append(name)
+                // Tag and count, what's in so far, then this one: 7 bytes and its name.
+                guard 2 + entries.bytes.count + 7 + name.count <= Frame.maxPayloadLength else { break }
+                entries.u32(output.id)
+                entries.u8(output.kind.rawValue)
+                entries.u8(output.isCurrent ? 1 : 0)
+                entries.u8(UInt8(name.count))
+                entries.append(name)
+                count += 1
             }
+            w.u8(count)
+            w.append(entries.bytes)
         case .brief:
             w.u8(Tag.brief.rawValue)
         }
@@ -340,6 +353,9 @@ extension Message {
                 case .updateAvailable:
                     let version = String(decoding: value, as: UTF8.self)
                     status.updateAvailable = version.isEmpty ? nil : version
+                case .accessibility:
+                    guard length == 1 else { throw .invalidValue }
+                    status.accessibility = value[0] != 0
                 case nil:
                     break // a newer Mac may send fields we don't know yet
                 }
