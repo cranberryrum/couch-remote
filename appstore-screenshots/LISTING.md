@@ -90,7 +90,20 @@ don't have to hunt for the catch. No price in the text, because it differs by co
 and the code pairing need Mac app 0.3.3 or later; the app switcher, power, paste, pointer size and sound
 output need 0.4.0.
 
-## What's New (0.4.0)
+## What's New (5.2)
+
+```
+• ⌘ shortcuts now work with every letter
+• The remote tells you when your Mac isn't answering, instead of ignoring your taps
+• Smoother pointer and scrolling
+• Air Mouse follows your iPad whichever way you hold it
+• Widgets and Shortcuts say what went wrong
+• Works better with Voice Control and Switch Control
+• The app now shares usage data to help improve it. Turn it off any time: My Macs → info button → Share usage data
+Update the Mac app to 0.5.0 for the new ⌘ shortcuts.
+```
+
+## What's New (5.1)
 
 ```
 • Couch Remote Pro: everything free for 7 days, then a one-time purchase. No subscription.

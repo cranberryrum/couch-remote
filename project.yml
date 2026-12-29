@@ -15,8 +15,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     # The Mac app's version (release-mac.sh reads this first match). The iPhone app overrides it below to
     # stay on the version already set up in App Store Connect.
-    MARKETING_VERSION: "0.4.0"
-    CURRENT_PROJECT_VERSION: "13"
+    MARKETING_VERSION: "0.5.0"
+    CURRENT_PROJECT_VERSION: "14"
 
 packages:
   RemoteKit:
@@ -156,8 +156,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.adityakolte.couchremote.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Build 13 is the first with the Pro trial; ProStore.firstPaidBuild must match it.
-        MARKETING_VERSION: "5.1"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "5.2"
+        CURRENT_PROJECT_VERSION: "16"
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
@@ -192,8 +192,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.adityakolte.couchremote.ios.widgets
-        MARKETING_VERSION: "5.1"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "5.2"
+        CURRENT_PROJECT_VERSION: "16"
         TARGETED_DEVICE_FAMILY: "1,2"
 
   # "Couch Remote" in the share sheet: open a link on the Mac, or copy text to it.
@@ -230,6 +230,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.adityakolte.couchremote.ios.share
-        MARKETING_VERSION: "5.1"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "5.2"
+        CURRENT_PROJECT_VERSION: "16"
         TARGETED_DEVICE_FAMILY: "1,2"
